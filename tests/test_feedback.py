@@ -83,4 +83,18 @@ def test_mark_failure_no_silence_with_successes():
     # Add a success first
     mark_success([mid], sc)
 
-    # The
+    # Then 3 failures
+    mark_failure([mid], sc)
+    mark_failure([mid], sc)
+    mark_failure([mid], sc)
+
+    meta = sc.get_by_id(mid)
+    assert meta["failure_count"] == 3
+    assert meta["status"] == "active"  # not silenced due to 1 success
+
+
+def test_mark_nonexistent_id():
+    sc = SQLiteSidecar(":memory:")
+    # Should not raise
+    mark_success(["nonexistent"], sc)
+    mark_failure(["nonexistent"], sc)

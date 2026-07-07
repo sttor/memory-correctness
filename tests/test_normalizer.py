@@ -182,4 +182,28 @@ def test_has_metadata_false_no_subject():
 
 # ── fallback_metadata ─────────────────────────────────────────
 
-def test_fallb
+def test_fallback_metadata_conservative():
+    raw = {"id": "m1", "text": "test", "score": 0.5}
+    mem = normalize_provider_memory(raw, "test", "u1")
+    fb = fallback_metadata(mem, "u1")
+    assert fb["confidence"] == 0.5
+    assert fb["source"] == "unknown"
+    assert fb["source_weight"] == 0.3
+    assert fb["scope"]["user_id"] == "u1"
+
+
+# ── merge_memory_with_meta ────────────────────────────────────
+
+def test_merge_preserves_original_when_no_meta():
+    raw = {"id": "m1", "text": "test", "score": 0.9, "metadata": {"confidence": 0.8}}
+    mem = normalize_provider_memory(raw, "test", "u1")
+    merged = merge_memory_with_meta(mem, {})
+    assert merged.confidence == 0.8  # unchanged
+
+
+def test_merge_overrides_with_sidecar():
+    raw = {"id": "m1", "text": "test", "score": 0.9, "metadata": {"confidence": 0.5}}
+    mem = normalize_provider_memory(raw, "test", "u1")
+    merged = merge_memory_with_meta(mem, {"confidence": 0.95, "status": "silent"})
+    assert merged.confidence == 0.95
+    assert merged.status == "silent"

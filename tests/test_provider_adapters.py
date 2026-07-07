@@ -138,4 +138,13 @@ def test_supermemory_add_passes_container_tags_and_metadata():
 
     assert client.add_kwargs == {
         "content": "Memory text",
-        "containe
+        "container_tags": ["u1"],
+        "metadata": {"subject": "user.test"},
+    }
+
+
+def test_weaviate_metadata_json_decoder():
+    assert _decode_metadata_json('{"subject": "user.lang"}') == {
+        "subject": "user.lang"
+    }
+    assert _decode_metadata_json("not json") == {}

@@ -76,4 +76,38 @@ class SupermemoryStore(MemoryStore):
             return execute(**kwargs)
 
         if callable(search):
-            return search
+            return search(**kwargs)
+
+        raise AttributeError("Supermemory client does not expose a supported search method")
+
+    def add(self, user_id: str, text: str, metadata: dict[str, Any] | None = None) -> dict[str, Any]:
+        resp = self.client.add(content=text, container_tags=[user_id], metadata=metadata or {})
+        item_id = getattr(resp, "id", None) or (resp.get("id") if isinstance(resp, dict) else None)
+        return {
+            "id": item_id,
+            "status": getattr(resp, "status", None) or (resp.get("status") if isinstance(resp, dict) else None),
+        }
+
+    def update(self, memory_id: str, metadata: dict[str, Any]) -> dict[str, Any]:
+        documents = getattr(self.client, "documents", None)
+        update = getattr(documents, "update", None)
+        if callable(update):
+            return update(memory_id, metadata=metadata)
+        return {"memory_id": memory_id, "note": "Use sidecar for correctness metadata if provider update is limited."}
+
+    def delete(self, memory_id: str) -> dict[str, Any]:
+        """Delete a memory.
+        
+        Note: The Supermemory API has an inconsistent surface. Some versions
+        use `client.memories.delete`, others might use `client.delete`.
+        """
+        try:
+            return self.client.documents.delete(doc_id=memory_id)
+        except AttributeError:
+            try:
+                return self.client.memories.delete(id=memory_id)
+            except AttributeError:
+                pass
+            if hasattr(self.client, "delete"):
+                return self.client.delete(id=memory_id)
+            raise

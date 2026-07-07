@@ -146,4 +146,43 @@ def test_gate_demotes_silent_when_configured():
     assert result.action == "demote"
 
 
-def test_gate_demotes_m
+def test_gate_demotes_missing_metadata_normal_risk():
+    result = hard_gate(
+        _mem(subject=None, predicate=None, object=None, source="unknown"),
+        _task(risk="normal"),
+    )
+    assert result.action == "demote"
+    assert "missing_correctness_metadata" in result.reason
+
+
+def test_gate_blocks_missing_metadata_high_risk():
+    result = hard_gate(
+        _mem(subject=None, predicate=None, object=None, source="unknown"),
+        _task(risk="high"),
+    )
+    assert result.action == "block"
+    assert "missing_correctness_metadata" in result.reason
+
+
+# --- Pass tests ---
+
+
+def test_gate_passes_normal_memory():
+    result = hard_gate(_mem(), _task())
+    assert result.action == "pass"
+
+
+def test_gate_passes_when_no_project_scope():
+    """No project in task scope means project check is skipped."""
+    result = hard_gate(
+        _mem(scope={"user_id": "u1", "project_id": "proj_a"}),
+        _task(),
+    )
+    assert result.action == "pass"
+
+
+def test_gate_passes_future_valid_until():
+    result = hard_gate(
+        _mem(valid_until=_now() + timedelta(days=30)), _task()
+    )
+    assert result.action == "pass"

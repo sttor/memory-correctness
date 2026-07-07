@@ -222,4 +222,75 @@ def test_add_memory():
 
 
 def test_add_memory_merges_context_scope_into_extracted_metadata():
-    store = DictStor
+    store = DictStore(memories=[])
+    sidecar = SQLiteSidecar(":memory:")
+    compiler = MemoryCorrectnessCompiler(
+        store=store,
+        sidecar=sidecar,
+        extractor=FakeExtractor(),
+    )
+
+    result = compiler.add_memory(
+        user_id="u1",
+        text="Actually use Postgres for this project.",
+        context={"project_id": "checkout", "domain": "backend"},
+    )
+
+    assert result["metadata"]["scope"] == {
+        "user_id": "u1",
+        "project_id": "checkout",
+        "domain": "backend",
+    }
+
+    raw = store.search("u1", "Postgres")[0]
+    assert raw["metadata"]["scope"]["project_id"] == "checkout"
+
+
+def test_mark_success_and_failure():
+    memories = [
+        {
+            "id": "m1",
+            "text": "Test.",
+            "score": 0.8,
+            "metadata": {
+                "subject": "user.test",
+                "predicate": "is",
+                "object": "true",
+                "source": "explicit_user_statement",
+                "scope": {"user_id": "u1"},
+            },
+        }
+    ]
+    compiler = _make_compiler(memories)
+
+    # First compile to hydrate sidecar
+    result = compiler.compile(user_id="u1", message="test")
+
+    assert result.selected_memory_ids
+
+    compiler.mark_success(result.selected_memory_ids)
+    compiler.mark_failure(result.selected_memory_ids)
+
+    meta = compiler.sidecar.get("dict", "m1")
+    assert meta["success_count"] == 1
+    assert meta["failure_count"] == 1
+
+
+def test_compile_suppresses_unstructured_memory():
+    memories = [
+        {
+            "id": "m1",
+            "text": "User maybe likes Rust.",
+            "score": 0.9,
+            "metadata": {"scope": {"user_id": "u1"}},
+        }
+    ]
+
+    compiler = _make_compiler(memories)
+    result = compiler.compile(user_id="u1", message="Rust")
+
+    assert len(result.selected) == 0
+    assert any(
+        s.get("reason") == "low_correctness_score"
+        for s in result.suppressed
+    )
