@@ -1,0 +1,102 @@
+"""Hard gates for memory admission.
+
+Gates are the first stage after normalization. They perform fast,
+deterministic checks that block, protect, demote, or pass memories.
+
+Improved over naive if/else by returning structured GateResult objects
+with a 'demote' action for borderline cases.
+"""
+from __future__ import annotations
+
+from memory_correctness.models import GateResult, Memory, TaskFrame
+
+
+def hard_gate(
+    memory: Memory, task: TaskFrame, *, config: dict | None = None
+) -> GateResult:
+    """Evaluate a single memory against hard gate rules.
+
+    Returns a GateResult with one of four actions:
+        block   - memory is dropped (dead, wrong scope, etc.)
+        protect - memory bypasses scoring (critical memories)
+        pass    - memory continues to scoring
+        demote  - memory continues but gets a score penalty
+    """
+    cfg = config or {}
+    low_conf_threshold = cfg.get("low_confidence_threshold", 0.2)
+    low_conf_penalty = cfg.get("low_confidence_penalty", 0.25)
+    inferred_penalty = cfg.get("inferred_normal_risk_penalty", 0.15)
+
+    # --- Hard blocks ---
+
+    if memory.status == "deleted":
+        return GateResult(action="block", reason="status_deleted")
+
+    if memory.status == "superseded":
+        return GateResult(
+            action="block",
+            reason=f"superseded_by:{memory.superseded_by or 'unknown'}",
+        )
+
+    if memory.status == "expired":
+        return GateResult(action="block", reason="status_expired")
+
+    # Temporal expiry
+    if memory.valid_until is not None and memory.valid_until < task.now:
+        return GateResult(action="block", reason="expired_valid_until")
+
+    # --- Scope checks ---
+
+    mem_user = memory.scope.get("user_id")
+    if mem_user and mem_user != task.user_id:
+        return GateResult(action="block", reason="wrong_user")
+
+    mem_project = memory.scope.get("project_id")
+    task_project = task.scope.get("project_id")
+    if mem_project and task_project and mem_project != task_project:
+        return GateResult(action="block", reason="wrong_project")
+
+    mem_domain = memory.scope.get("domain")
+    task_domain = task.scope.get("domain")
+    if mem_domain and task_domain and mem_domain != task_domain:
+        return GateResult(action="block", reason="wrong_domain")
+
+    # --- Protect critical memories ---
+
+    if memory.kind == "critical" or memory.store == "critical":
+        return GateResult(action="protect", reason="critical_memory")
+
+    # --- Source-based gates ---
+
+    if memory.source == "inferred":
+        if task.risk == "high":
+            return GateResult(
+                action="block",
+                reason="inferred_blocked_high_risk",
+            )
+        if task.risk == "normal":
+            return GateResult(
+                action="demote",
+                reason="inferred_demoted_normal_risk",
+                penalty=inferred_penalty,
+            )
+
+    # --- Confidence check ---
+
+    if memory.confidence < low_conf_threshold:
+        return GateResult(
+            action="demote",
+            reason="low_confidence",
+            penalty=low_conf_penalty,
+        )
+
+    # --- Silent memories: demote rather than block ---
+
+    if memory.status == "silent":
+        return GateResult(
+            action="demote",
+            reason="status_silent",
+            penalty=0.3,
+        )
+
+    return GateResult(action="pass", reason="passed_all_gates")

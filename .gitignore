@@ -1,0 +1,52 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+*.pyc
+
+# Virtual environments
+bench-*/
+benchmarks/.venvs/
+.venv/
+venv/
+
+# Datasets (large files — download via script)
+benchmarks/data/*.json
+
+# Benchmark results (generated)
+benchmarks/results/*.json
+benchmarks/results/*.md
+
+# Package build artifacts
+*.egg-info/
+dist/
+build/
+
+# SQLite databases
+*.db
+*.db-shm
+*.db-wal
+*.sqlite3
+
+# Logs and PIDs
+*.log
+*_pid.txt
+
+# Temp directories
+temp_palace/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Environment files
+.env
+temporary_dir/
+chroma.sqlite3
+mempalace_embedder.json

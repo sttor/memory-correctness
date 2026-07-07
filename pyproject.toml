@@ -1,0 +1,64 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "memory-correctness"
+version = "0.1.0"
+description = "Post-retrieval correctness layer for AI agent memory"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+authors = [
+    {name = "memory-correctness contributors"}
+]
+keywords = ["ai", "memory", "agents", "llm", "correctness", "rag"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+]
+
+dependencies = [
+    "pydantic>=2.0",
+]
+
+[project.optional-dependencies]
+postgres = ["psycopg2-binary>=2.9"]
+tiktoken = ["tiktoken>=0.5"]
+mem0 = ["mem0ai>=0.1"]
+zep = ["zep-python>=2.0"]
+openai = ["openai>=1.0"]
+qdrant = ["qdrant-client>=1.7"]
+chroma = ["chromadb>=0.4"]
+weaviate = ["weaviate-client>=4.0"]
+pinecone = ["pinecone>=3.0"]
+pgvector = ["psycopg2-binary>=2.9", "pgvector>=0.2"]
+supermemory = []
+mempalace = []
+dev = [
+    "pytest>=7.0",
+    "pytest-cov>=4.0",
+]
+all = [
+    "memory-correctness[postgres,tiktoken,mem0,zep,openai,qdrant,chroma,weaviate,pinecone,pgvector,supermemory,mempalace,dev]",
+]
+
+[project.urls]
+Homepage = "https://github.com/memory-correctness/memory-correctness"
+Repository = "https://github.com/memory-correctness/memory-correctness"
+Issues = "https://github.com/memory-correctness/memory-correctness/issues"
+
+[tool.setuptools.packages.find]
+include = ["memory_correctness*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+python_files = ["test_*.py"]
+python_classes = ["Test*"]
+python_functions = ["test_*"]
