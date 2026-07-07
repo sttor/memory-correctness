@@ -23,11 +23,11 @@ def mark_success(
     now = datetime.now(timezone.utc).isoformat()
 
     for memory_id in memory_ids:
-        meta = sidecar.get_by_id(memory_id)
+        resolved_id, meta = _resolve_sidecar_meta(memory_id, sidecar)
         if not meta:
             continue
 
-        sidecar.update(memory_id, {
+        sidecar.update(resolved_id, {
             "success_count": meta.get("success_count", 0) + 1,
             "last_used_at": now,
         })
@@ -42,7 +42,7 @@ def mark_failure(
     now = datetime.now(timezone.utc).isoformat()
 
     for memory_id in memory_ids:
-        meta = sidecar.get_by_id(memory_id)
+        resolved_id, meta = _resolve_sidecar_meta(memory_id, sidecar)
         if not meta:
             continue
 
@@ -56,7 +56,7 @@ def mark_failure(
         if failure_count >= auto_silence_threshold and meta.get("success_count", 0) == 0:
             patch["status"] = "silent"
 
-        sidecar.update(memory_id, patch)
+        sidecar.update(resolved_id, patch)
 
 
 def observe_correction(
@@ -103,3 +103,23 @@ def observe_correction(
         "superseded_ids": superseded_ids,
         "conflicts_found": len(conflicts),
     }
+
+
+def _resolve_sidecar_meta(
+    memory_id: str,
+    sidecar: SidecarStore,
+) -> tuple[str, dict[str, Any] | None]:
+    """Resolve either a sidecar ID or a normalized backend memory ID."""
+    meta = sidecar.get_by_id(memory_id)
+    if meta:
+        return meta.get("id", memory_id), meta
+
+    if ":" not in memory_id:
+        return memory_id, None
+
+    backend, backend_memory_id = memory_id.split(":", 1)
+    meta = sidecar.get(backend=backend, backend_memory_id=backend_memory_id)
+    if meta:
+        return meta.get("id", memory_id), meta
+
+    return memory_id, None

@@ -81,16 +81,25 @@ class PgvectorStore(MemoryStore):
         vector_str = "[" + ",".join(str(v) for v in query_vector) + "]"
 
         query_sql = f"""
-            SELECT id, text, metadata,
+            SELECT id, text, metadata, created_at,
                    1 - (embedding <=> %s::vector) AS score
             FROM {self.table_name}
             WHERE user_id = %s
+        """
+        params: list[Any] = [vector_str, user_id]
+
+        if filters:
+            query_sql += " AND metadata @> %s::jsonb"
+            params.append(json.dumps(filters))
+
+        query_sql += f"""
             ORDER BY embedding <=> %s::vector
             LIMIT %s
         """
+        params.extend([vector_str, limit])
 
         with self.conn.cursor() as cur:
-            cur.execute(query_sql, (vector_str, user_id, vector_str, limit))
+            cur.execute(query_sql, params)
             rows = cur.fetchall()
             columns = [desc[0] for desc in cur.description]
 
@@ -106,6 +115,7 @@ class PgvectorStore(MemoryStore):
                 "text": row_dict["text"],
                 "score": float(row_dict.get("score", 0.5)),
                 "metadata": meta,
+                "created_at": row_dict.get("created_at"),
             })
         return output
 

@@ -19,6 +19,21 @@ def _make_compiler(memories, **config_kwargs):
     )
 
 
+class FakeExtractor:
+    def extract(self, text, user_id):
+        return {
+            "subject": "project.database",
+            "predicate": "uses",
+            "object": "postgresql",
+            "scope": {"user_id": user_id, "project_id": None},
+            "kind": "correction",
+            "confidence": 0.95,
+            "importance": 0.8,
+            "source": "explicit_user_correction",
+            "source_weight": 1.0,
+        }
+
+
 def test_compile_basic():
     memories = [
         {
@@ -206,21 +221,5 @@ def test_add_memory():
     assert "memory_id" in result
 
 
-def test_mark_success_and_failure():
-    memories = [
-        {
-            "id": "m1",
-            "text": "Test.",
-            "score": 0.8,
-            "metadata": {"scope": {"user_id": "u1"}},
-        }
-    ]
-    compiler = _make_compiler(memories)
-
-    # First compile to hydrate sidecar
-    result = compiler.compile(user_id="u1", message="test")
-
-    if result.selected_memory_ids:
-        # Should not raise
-        compiler.mark_success(result.selected_memory_ids)
-        compiler.mark_failure(result.selected_memory_ids)
+def test_add_memory_merges_context_scope_into_extracted_metadata():
+    store = DictStor

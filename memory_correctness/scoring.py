@@ -20,6 +20,7 @@ from memory_correctness.models import (
     TaskFrame,
     clamp,
 )
+from memory_correctness.scope import task_scope_specificity
 
 
 # ---------------------------------------------------------------------------
@@ -110,7 +111,7 @@ def authority_score(
             w.auth_freshness,
         ),
         "scope_specificity": (
-            scope_specificity_score(memory),
+            task_scope_specificity(memory.scope, task.scope),
             w.auth_scope_specificity,
         ),
     }

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import uuid
+import json
 from datetime import datetime, timezone
 from typing import Any
 
@@ -33,7 +34,7 @@ def normalize_provider_memory(
         or ""
     )
 
-    metadata = raw.get("metadata", {})
+    metadata = _coerce_metadata(raw.get("metadata", {}))
 
     # Parse timestamps
     created_at = _parse_ts(
@@ -67,7 +68,7 @@ def normalize_provider_memory(
         subject=metadata.get("subject"),
         predicate=metadata.get("predicate"),
         object=metadata.get("object"),
-        scope={"user_id": user_id, **metadata.get("scope", {})},
+        scope={"user_id": user_id, **_coerce_mapping(metadata.get("scope"))},
         status=metadata.get("status", "active"),
         confidence=float(metadata.get("confidence", 0.7)),
         importance=float(metadata.get("importance", 0.5)),
@@ -115,8 +116,6 @@ def merge_memory_with_meta(
     if "scope" in meta or "scope_json" in meta:
         scope_raw = meta.get("scope") or meta.get("scope_json", "{}")
         if isinstance(scope_raw, str):
-            import json
-
             try:
                 scope_raw = json.loads(scope_raw)
             except (json.JSONDecodeError, TypeError):
@@ -126,8 +125,6 @@ def merge_memory_with_meta(
     if "evidence" in meta or "evidence_json" in meta:
         ev_raw = meta.get("evidence") or meta.get("evidence_json", "[]")
         if isinstance(ev_raw, str):
-            import json
-
             try:
                 ev_raw = json.loads(ev_raw)
             except (json.JSONDecodeError, TypeError):
@@ -188,6 +185,43 @@ def _source_weight(source: str) -> float:
         "inferred": 0.35,
         "unknown": 0.3,
     }.get(source, 0.3)
+
+
+def _coerce_metadata(metadata: Any) -> dict[str, Any]:
+    """Decode provider metadata into a mapping when possible."""
+    if metadata is None:
+        return {}
+    if isinstance(metadata, str):
+        try:
+            metadata = json.loads(metadata)
+        except (json.JSONDecodeError, TypeError):
+            return {}
+    if not isinstance(metadata, dict):
+        return {}
+
+    coerced = dict(metadata)
+    for key in ("scope", "evidence"):
+        if key in coerced and isinstance(coerced[key], str):
+            try:
+                coerced[key] = json.loads(coerced[key])
+            except (json.JSONDecodeError, TypeError):
+                coerced[key] = {} if key == "scope" else []
+
+    return coerced
+
+
+def _coerce_mapping(value: Any) -> dict[str, Any]:
+    if value is None:
+        return {}
+    if isinstance(value, dict):
+        return value
+    if isinstance(value, str):
+        try:
+            decoded = json.loads(value)
+        except (json.JSONDecodeError, TypeError):
+            return {}
+        return decoded if isinstance(decoded, dict) else {}
+    return {}
 
 
 def _parse_ts(value: Any) -> datetime | None:

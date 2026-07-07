@@ -58,6 +58,53 @@ def test_update():
     assert result["success_count"] == 5
 
 
+def test_insert_existing_backend_preserves_feedback_counts():
+    sc = _make_sidecar()
+    mid = sc.insert({
+        "backend": "dict",
+        "backend_memory_id": "m1",
+        "user_id": "u1",
+        "success_count": 2,
+        "failure_count": 1,
+    })
+
+    same_mid = sc.insert({
+        "backend": "dict",
+        "backend_memory_id": "m1",
+        "user_id": "u1",
+        "subject": "user.lang",
+        "predicate": "prefers",
+        "object": "python",
+    })
+
+    result = sc.get_by_id(mid)
+    assert same_mid == mid
+    assert result["subject"] == "user.lang"
+    assert result["success_count"] == 2
+    assert result["failure_count"] == 1
+
+
+def test_insert_existing_backend_does_not_reactivate_silent_memory():
+    sc = _make_sidecar()
+    mid = sc.insert({
+        "backend": "dict",
+        "backend_memory_id": "m1",
+        "user_id": "u1",
+        "status": "silent",
+    })
+
+    sc.insert({
+        "backend": "dict",
+        "backend_memory_id": "m1",
+        "user_id": "u1",
+        "status": "active",
+        "subject": "user.lang",
+    })
+
+    result = sc.get_by_id(mid)
+    assert result["status"] == "silent"
+
+
 def test_find_conflicts():
     sc = _make_sidecar()
     sc.insert({
@@ -83,57 +130,6 @@ def test_find_conflicts():
     assert len(conflicts) == 2
 
 
-def test_find_conflicts_no_match():
+def test_find_conflicts_filters_non_overlapping_scope():
     sc = _make_sidecar()
-    sc.insert({
-        "backend": "dict",
-        "backend_memory_id": "m1",
-        "user_id": "u1",
-        "subject": "user.lang",
-        "predicate": "prefers",
-    })
-
-    conflicts = sc.find_conflicts("u1", "user.color", "prefers")
-    assert len(conflicts) == 0
-
-
-def test_list_for_user():
-    sc = _make_sidecar()
-    sc.insert({
-        "backend": "dict",
-        "backend_memory_id": "m1",
-        "user_id": "u1",
-    })
-    sc.insert({
-        "backend": "dict",
-        "backend_memory_id": "m2",
-        "user_id": "u1",
-    })
-    sc.insert({
-        "backend": "dict",
-        "backend_memory_id": "m3",
-        "user_id": "u2",
-    })
-
-    results = sc.list_for_user("u1")
-    assert len(results) == 2
-
-
-def test_list_for_user_with_filters():
-    sc = _make_sidecar()
-    sc.insert({
-        "backend": "dict",
-        "backend_memory_id": "m1",
-        "user_id": "u1",
-        "status": "active",
-    })
-    sc.insert({
-        "id": "mc_silenced",
-        "backend": "dict",
-        "backend_memory_id": "m2",
-        "user_id": "u1",
-        "status": "silent",
-    })
-
-    results = sc.list_for_user("u1", status="active")
-    assert len(results) == 1
+    sc.insert

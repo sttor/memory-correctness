@@ -141,6 +141,10 @@ class MemoryCorrectnessCompiler:
             "low_confidence_threshold": self.config.low_confidence_threshold,
             "low_confidence_penalty": self.config.low_confidence_penalty,
             "inferred_normal_risk_penalty": self.config.inferred_normal_risk_penalty,
+            "missing_metadata_penalty": self.config.missing_metadata_penalty,
+            "require_structured_metadata": self.config.require_structured_metadata,
+            "block_unstructured_high_risk": self.config.block_unstructured_high_risk,
+            "block_silent_memories": self.config.block_silent_memories,
         }
 
         protected: list[Memory] = []
@@ -173,6 +177,7 @@ class MemoryCorrectnessCompiler:
             task,
             weights=self.config.weights,
             enable_semantic=self.config.enable_semantic_conflicts,
+            predicate_modes=self.config.predicate_modes,
         )
 
         for cs in conflict_suppressed:
@@ -279,6 +284,9 @@ class MemoryCorrectnessCompiler:
             )
             meta = {**extracted, **meta}  # caller overrides take precedence
 
+        scope = self._merged_scope(user_id, ctx, meta.get("scope"))
+        meta = {**meta, "scope": scope}
+
         # Add to backend
         backend_result = self.store.add(
             user_id=user_id,
@@ -291,7 +299,6 @@ class MemoryCorrectnessCompiler:
             "backend": self.store.name,
             "backend_memory_id": backend_result.get("id", ""),
             "user_id": user_id,
-            "scope": {"user_id": user_id, **ctx},
             **meta,
         }
         meta_id = self.sidecar.insert(sidecar_meta)
@@ -438,6 +445,7 @@ class MemoryCorrectnessCompiler:
 
         # No sidecar entry — check if we need to create one
         if has_minimum_correctness_metadata(memory):
+            self.sidecar.insert(self._sidecar_meta_from_memory(memory, user_id))
             return memory
 
         # Try lazy extraction if enabled
@@ -462,12 +470,63 @@ class MemoryCorrectnessCompiler:
             extracted["confidence"] = memory.confidence
 
         # Store in sidecar for future use
-        sidecar_meta = {
-            "backend": memory.backend,
-            "backend_memory_id": memory.backend_memory_id,
-            "user_id": user_id,
-            **extracted,
-        }
+        sidecar_meta = self._sidecar_meta_from_memory(
+            merge_memory_with_meta(memory, extracted),
+            user_id,
+        )
         self.sidecar.insert(sidecar_meta)
 
         return merge_memory_with_meta(memory, extracted)
+
+    def _sidecar_meta_from_memory(
+        self,
+        memory: Memory,
+        user_id: str,
+    ) -> dict[str, Any]:
+        """Build persisted correctness metadata for a normalized memory."""
+        return {
+            "backend": memory.backend,
+            "backend_memory_id": memory.backend_memory_id,
+            "user_id": user_id,
+            "subject": memory.subject,
+            "predicate": memory.predicate,
+            "object": memory.object,
+            "kind": memory.kind,
+            "store": memory.store,
+            "scope": memory.scope,
+            "status": memory.status,
+            "confidence": memory.confidence,
+            "importance": memory.importance,
+            "source": memory.source,
+            "source_weight": memory.source_weight,
+            "valid_from": memory.valid_from.isoformat() if memory.valid_from else None,
+            "valid_until": memory.valid_until.isoformat() if memory.valid_until else None,
+            "success_count": memory.success_count,
+            "failure_count": memory.failure_count,
+            "superseded_by": memory.superseded_by,
+            "evidence": memory.evidence,
+            "created_at": memory.created_at.isoformat() if memory.created_at else None,
+            "updated_at": memory.updated_at.isoformat() if memory.updated_at else None,
+            "last_used_at": memory.last_used_at.isoformat() if memory.last_used_at else None,
+        }
+
+    def _merged_scope(
+        self,
+        user_id: str,
+        context: dict[str, Any],
+        extracted_scope: Any,
+    ) -> dict[str, Any]:
+        """Merge caller context with extractor/caller metadata scope."""
+        scope = {"user_id": user_id}
+
+        if isinstance(extracted_scope, dict):
+            for key, value in extracted_scope.items():
+                if value is not None:
+                    scope[key] = value
+
+        for key, value in context.items():
+            if value is not None:
+                scope[key] = value
+
+        scope["user_id"] = user_id
+        return scope

@@ -26,6 +26,10 @@ def hard_gate(
     low_conf_threshold = cfg.get("low_confidence_threshold", 0.2)
     low_conf_penalty = cfg.get("low_confidence_penalty", 0.25)
     inferred_penalty = cfg.get("inferred_normal_risk_penalty", 0.15)
+    missing_metadata_penalty = cfg.get("missing_metadata_penalty", 0.35)
+    require_structured_metadata = cfg.get("require_structured_metadata", True)
+    block_unstructured_high_risk = cfg.get("block_unstructured_high_risk", True)
+    block_silent_memories = cfg.get("block_silent_memories", True)
 
     # --- Hard blocks ---
 
@@ -44,6 +48,9 @@ def hard_gate(
     # Temporal expiry
     if memory.valid_until is not None and memory.valid_until < task.now:
         return GateResult(action="block", reason="expired_valid_until")
+
+    if memory.valid_from is not None and memory.valid_from > task.now:
+        return GateResult(action="block", reason="not_yet_valid")
 
     # --- Scope checks ---
 
@@ -65,6 +72,29 @@ def hard_gate(
 
     if memory.kind == "critical" or memory.store == "critical":
         return GateResult(action="protect", reason="critical_memory")
+
+    if memory.status == "silent":
+        if block_silent_memories:
+            return GateResult(action="block", reason="status_silent")
+        return GateResult(
+            action="demote",
+            reason="status_silent",
+            penalty=0.3,
+        )
+
+    # --- Metadata quality gates ---
+
+    if require_structured_metadata and not _has_structured_metadata(memory):
+        if task.risk == "high" and block_unstructured_high_risk:
+            return GateResult(
+                action="block",
+                reason="missing_correctness_metadata",
+            )
+        return GateResult(
+            action="demote",
+            reason="missing_correctness_metadata",
+            penalty=missing_metadata_penalty,
+        )
 
     # --- Source-based gates ---
 
@@ -90,13 +120,15 @@ def hard_gate(
             penalty=low_conf_penalty,
         )
 
-    # --- Silent memories: demote rather than block ---
-
-    if memory.status == "silent":
-        return GateResult(
-            action="demote",
-            reason="status_silent",
-            penalty=0.3,
-        )
-
     return GateResult(action="pass", reason="passed_all_gates")
+
+
+def _has_structured_metadata(memory: Memory) -> bool:
+    """Return True when a memory has enough metadata for correctness checks."""
+    return bool(
+        memory.subject
+        and memory.predicate
+        and memory.object
+        and memory.source
+        and memory.source != "unknown"
+    )

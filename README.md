@@ -89,6 +89,67 @@ compiler = MemoryCorrectnessCompiler(store=store)
 result = compiler.compile(user_id="u1", message="How should I deploy?")
 ```
 
+## With LLM Metadata Extraction
+
+`memory-correctness` is deterministic after correctness metadata exists.
+If a backend returns raw text without `subject`, `predicate`, `object`,
+`scope`, and `source`, plug in an extractor on the write path or during
+backfill.
+
+```python
+from openai import OpenAI
+from memory_correctness import MemoryCorrectnessCompiler
+from memory_correctness.extraction import OpenAIExtractor
+from memory_correctness.models import CompilerConfig
+
+openai_client = OpenAI(api_key="...")
+extractor = OpenAIExtractor(
+    client=openai_client,
+    model="gpt-5.4-mini",  # use gpt-5.4-nano only after extraction evals pass
+)
+
+compiler = MemoryCorrectnessCompiler(
+    store=store,
+    sidecar=sidecar,
+    extractor=extractor,
+    config=CompilerConfig(enable_lazy_extraction=False),
+)
+
+# Preferred: extractor runs when memory is written.
+compiler.add_memory(
+    user_id="u1",
+    text="Actually, use Postgres for this project, not Mongo.",
+    context={"project_id": "checkout", "domain": "backend"},
+)
+
+# Optional: hydrate old provider memories in batch.
+compiler.backfill(user_id="u1", limit=1000)
+```
+
+For production, keep extraction off the hot read path when possible. If
+`enable_lazy_extraction=True`, compile may call the extractor for retrieved
+memories missing metadata. Otherwise those memories are conservatively
+demoted or blocked based on risk.
+
+## Provider Metadata Notes
+
+Provider metadata is used when available, but most providers do not natively
+return this package's full correctness schema. For best results, write
+memories through `compiler.add_memory()` so correctness metadata is stored in
+both the provider metadata and the sidecar.
+
+- **Mem0**: search must be scoped through `filters={"user_id": ...}`. Mem0
+  returns memory text, score, metadata, categories, and timestamps; custom
+  correctness metadata is available only if supplied on add or hydrated by the
+  sidecar/extractor.
+- **Supermemory**: user isolation is handled through `container_tags`. Metadata
+  filters are supported, but container tags match exactly; store project/domain
+  scope in metadata unless you intentionally shard tags.
+- **pgvector/Qdrant/Pinecone/Chroma/Weaviate**: these stores can preserve
+  correctness metadata, but some flatten or JSON-encode nested fields. The
+  normalizer decodes JSON-encoded `scope` and `evidence`; the sidecar remains
+  the source of truth for lifecycle fields.
+
 ## Architecture
 
 ```

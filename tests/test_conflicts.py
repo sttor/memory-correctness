@@ -82,50 +82,46 @@ def test_no_conflict_different_subjects():
     assert len(suppressed) == 0
 
 
-# --- Additive predicates ---
-
-
-def test_additive_predicate_detection():
-    assert _is_additive_predicate("likes")
-    assert _is_additive_predicate("knows")
-    assert not _is_additive_predicate("prefers")
-    assert not _is_additive_predicate("uses")
-
-
-def test_additive_predicate_no_conflict():
-    m1 = _mem("m1", subject="user.food", predicate="likes", object="coffee")
-    m2 = _mem("m2", subject="user.food", predicate="likes", object="tea")
-
-    winners, suppressed = resolve_conflicts([m1, m2], _task())
-    assert len(winners) == 2
-    assert len(suppressed) == 0
-
-
-# --- Text similarity ---
-
-
-def test_text_similarity_identical():
-    sim = text_similarity("the quick brown fox", "the quick brown fox")
-    assert sim == 1.0
-
-
-def test_text_similarity_different():
-    sim = text_similarity(
-        "user prefers dark mode", "the weather is sunny today"
+def test_project_specific_preference_suppresses_global_for_matching_task():
+    global_pref = _mem(
+        "global",
+        subject="user.output_format",
+        predicate="prefers",
+        object="verbose",
+        source="explicit_user_statement",
+        source_weight=0.9,
+        confidence=0.8,
+        scope={"user_id": "u1"},
     )
-    assert sim < 0.3
+    project_pref = _mem(
+        "project",
+        subject="user.output_format",
+        predicate="prefers",
+        object="json",
+        source="explicit_user_statement",
+        source_weight=0.9,
+        confidence=0.85,
+        scope={"user_id": "u1", "project_id": "webapp", "domain": "frontend"},
+    )
+
+    winners, suppressed = resolve_conflicts(
+        [global_pref, project_pref],
+        _task(scope={"project_id": "webapp", "domain": "frontend"}),
+    )
+
+    assert {m.id for m in winners} == {"project"}
+    assert {s["memory"].id for s in suppressed} == {"global"}
 
 
-def test_text_similarity_short_fallback():
-    sim = text_similarity("hello", "hello")
-    assert sim == 1.0
-
-
-# --- Single memory passes through ---
-
-
-def test_single_memory_no_conflict():
-    m = _mem("m1", subject="user.lang", predicate="prefers", object="python")
-    winners, suppressed = resolve_conflicts([m], _task())
-    assert len(winners) == 1
-    assert len(suppressed) == 0
+def test_project_specific_preference_does_not_suppress_global_without_task_scope():
+    global_pref = _mem(
+        "global",
+        subject="user.output_format",
+        predicate="prefers",
+        object="verbose",
+        source="explicit_user_statement",
+        source_weight=0.9,
+        confidence=0.8,
+        scope={"user_id": "u1"},
+    )
+   

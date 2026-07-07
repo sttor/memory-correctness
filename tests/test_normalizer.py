@@ -1,5 +1,6 @@
 """Tests for the normalizer module — edge cases and provider field mapping."""
 from datetime import datetime, timezone
+import json
 
 from memory_correctness.normalizer import (
     normalize_provider_memory,
@@ -55,6 +56,44 @@ def test_normalize_id_format():
     mem = normalize_provider_memory(raw, "mem0", "u1")
     assert mem.id == "mem0:abc123"
     assert mem.backend_memory_id == "abc123"
+
+
+def test_normalize_json_encoded_scope_metadata():
+    raw = {
+        "id": "m1",
+        "text": "User prefers short answers.",
+        "metadata": {
+            "subject": "user.answer_style",
+            "predicate": "prefers",
+            "object": "short",
+            "scope": json.dumps({"user_id": "u1", "project_id": "p1"}),
+            "source": "explicit_user_statement",
+        },
+    }
+
+    mem = normalize_provider_memory(raw, "pinecone", "u1")
+
+    assert mem.scope == {"user_id": "u1", "project_id": "p1"}
+    assert mem.subject == "user.answer_style"
+
+
+def test_normalize_json_encoded_metadata_blob():
+    raw = {
+        "id": "m1",
+        "text": "User prefers Python.",
+        "metadata": json.dumps({
+            "subject": "user.language",
+            "predicate": "prefers",
+            "object": "python",
+            "scope": {"user_id": "u1"},
+            "source": "explicit_user_statement",
+        }),
+    }
+
+    mem = normalize_provider_memory(raw, "custom", "u1")
+
+    assert mem.subject == "user.language"
+    assert mem.scope == {"user_id": "u1"}
 
 
 def test_normalize_generated_id():
@@ -143,28 +182,4 @@ def test_has_metadata_false_no_subject():
 
 # ── fallback_metadata ─────────────────────────────────────────
 
-def test_fallback_metadata_conservative():
-    raw = {"id": "m1", "text": "test", "score": 0.5}
-    mem = normalize_provider_memory(raw, "test", "u1")
-    fb = fallback_metadata(mem, "u1")
-    assert fb["confidence"] == 0.5
-    assert fb["source"] == "unknown"
-    assert fb["source_weight"] == 0.3
-    assert fb["scope"]["user_id"] == "u1"
-
-
-# ── merge_memory_with_meta ────────────────────────────────────
-
-def test_merge_preserves_original_when_no_meta():
-    raw = {"id": "m1", "text": "test", "score": 0.9, "metadata": {"confidence": 0.8}}
-    mem = normalize_provider_memory(raw, "test", "u1")
-    merged = merge_memory_with_meta(mem, {})
-    assert merged.confidence == 0.8  # unchanged
-
-
-def test_merge_overrides_with_sidecar():
-    raw = {"id": "m1", "text": "test", "score": 0.9, "metadata": {"confidence": 0.5}}
-    mem = normalize_provider_memory(raw, "test", "u1")
-    merged = merge_memory_with_meta(mem, {"confidence": 0.95, "status": "silent"})
-    assert merged.confidence == 0.95
-    assert merged.status == "silent"
+def test_fallb

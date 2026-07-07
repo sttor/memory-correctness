@@ -77,7 +77,7 @@ class NoOpExtractor(LLMExtractor):
 class OpenAIExtractor(LLMExtractor):
     """Extract metadata using the OpenAI API."""
 
-    def __init__(self, client: Any, model: str = "gpt-4o-mini") -> None:
+    def __init__(self, client: Any, model: str = "gpt-5.4-mini") -> None:
         self.client = client
         self.model = model
 

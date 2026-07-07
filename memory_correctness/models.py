@@ -205,6 +205,10 @@ class CompilerConfig(BaseModel):
     low_confidence_threshold: float = 0.2
     low_confidence_penalty: float = 0.25
     inferred_normal_risk_penalty: float = 0.15
+    missing_metadata_penalty: float = 0.35
+    require_structured_metadata: bool = True
+    block_unstructured_high_risk: bool = True
+    block_silent_memories: bool = True
 
     # Scoring threshold – memories below this are suppressed
     score_threshold: float = 0.15
@@ -221,6 +225,9 @@ class CompilerConfig(BaseModel):
 
     # Auto-silence threshold
     auto_silence_failures: int = 3
+
+    # Predicate conflict behaviour. Values: "exclusive" | "additive".
+    predicate_modes: dict[str, str] = Field(default_factory=dict)
 
 
 # ---------------------------------------------------------------------------

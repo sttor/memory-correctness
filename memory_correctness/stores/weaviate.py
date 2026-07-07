@@ -66,15 +66,12 @@ class WeaviateStore(MemoryStore):
         output = []
         for obj in response.objects:
             props = obj.properties or {}
+            meta = _decode_metadata_json(props.get("metadata_json", "{}"))
             output.append({
                 "id": str(obj.uuid),
                 "text": props.get("text", ""),
                 "score": obj.metadata.score if obj.metadata else 0.5,
-                "metadata": {
-                    k: v
-                    for k, v in props.items()
-                    if k not in ("text", "user_id")
-                },
+                "metadata": meta,
             })
         return output
 
@@ -110,17 +107,11 @@ class WeaviateStore(MemoryStore):
             additional = item.get("_additional", {})
             meta_json = item.get("metadata_json", "{}")
 
-            import json
-            try:
-                meta = json.loads(meta_json) if isinstance(meta_json, str) else meta_json or {}
-            except (json.JSONDecodeError, TypeError):
-                meta = {}
-
             output.append({
                 "id": additional.get("id", ""),
                 "text": item.get("text", ""),
                 "score": float(additional.get("score", 0.5)),
-                "metadata": meta,
+                "metadata": _decode_metadata_json(meta_json),
             })
         return output
 
@@ -198,3 +189,19 @@ class WeaviateStore(MemoryStore):
             class_name=self.class_name,
         )
         return {"memory_id": memory_id, "deleted": True}
+
+
+def _decode_metadata_json(value: Any) -> dict[str, Any]:
+    import json
+
+    if isinstance(value, dict):
+        return value
+    if not isinstance(value, str):
+        return {}
+
+    try:
+        decoded = json.loads(value)
+    except (json.JSONDecodeError, TypeError):
+        return {}
+
+    return decoded if isinstance(decoded, dict) else {}

@@ -28,7 +28,7 @@ class Mem0Store(MemoryStore):
         results = self.client.search(
             query=query,
             limit=limit,
-            filters={"user_id": user_id, **(filters or {})},
+            filters=_merge_filters(user_id, filters),
         )
 
         output = []
@@ -45,6 +45,9 @@ class Mem0Store(MemoryStore):
                     "text": item.get("memory") or item.get("text"),
                     "score": item.get("score", 0.5),
                     "metadata": item.get("metadata", {}),
+                    "created_at": item.get("created_at") or item.get("createdAt"),
+                    "updated_at": item.get("updated_at") or item.get("updatedAt"),
+                    "valid_until": item.get("expiration_date") or item.get("expirationDate"),
                 })
             else:
                 output.append({
@@ -52,6 +55,9 @@ class Mem0Store(MemoryStore):
                     "text": getattr(item, "memory", None) or getattr(item, "text", ""),
                     "score": getattr(item, "score", 0.5),
                     "metadata": getattr(item, "metadata", {}),
+                    "created_at": getattr(item, "created_at", None) or getattr(item, "createdAt", None),
+                    "updated_at": getattr(item, "updated_at", None) or getattr(item, "updatedAt", None),
+                    "valid_until": getattr(item, "expiration_date", None) or getattr(item, "expirationDate", None),
                 })
         return output
 
@@ -62,7 +68,7 @@ class Mem0Store(MemoryStore):
         metadata: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
         return self.client.add(
-            messages=text,
+            messages=[{"role": "user", "content": text}],
             user_id=user_id,
             metadata=metadata or {},
         )
@@ -75,3 +81,21 @@ class Mem0Store(MemoryStore):
 
     def delete(self, memory_id: str) -> dict[str, Any]:
         return self.client.delete(memory_id=memory_id)
+
+
+def _merge_filters(
+    user_id: str,
+    filters: dict[str, Any] | None,
+) -> dict[str, Any]:
+    """Keep Mem0 entity scoping in filters while preserving logical filters."""
+    if not filters:
+        return {"user_id": user_id}
+
+    logical_keys = {"AND", "OR", "NOT"}
+    if not any(key in filters for key in logical_keys):
+        return {"user_id": user_id, **filters}
+
+    if set(filters.keys()) == {"AND"} and isinstance(filters["AND"], list):
+        return {"AND": [{"user_id": user_id}, *filters["AND"]]}
+
+    return {"AND": [{"user_id": user_id}, filters]}

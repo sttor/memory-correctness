@@ -9,6 +9,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Any
 
+from memory_correctness.scope import scopes_overlap
 from memory_correctness.sidecar.base import SidecarStore
 
 _SCHEMA = """
@@ -129,6 +130,17 @@ class PostgresSidecar(SidecarStore):
             return dict(zip(columns, row))
 
     def insert(self, metadata: dict[str, Any]) -> str:
+        existing = self.get(
+            backend=metadata.get("backend", ""),
+            backend_memory_id=metadata.get("backend_memory_id", ""),
+        )
+        if existing:
+            meta_id = existing["id"]
+            patch = _patch_from_metadata(metadata)
+            if patch:
+                self.update(meta_id, patch)
+            return meta_id
+
         meta_id = metadata.get("id") or f"mc_{uuid.uuid4().hex[:12]}"
         now = self._now_iso()
 
@@ -154,14 +166,6 @@ class PostgresSidecar(SidecarStore):
                     %s::jsonb, %s, %s, %s, %s, %s, %s, %s,
                     %s, %s, %s, %s::jsonb, %s, %s
                 )
-                ON CONFLICT (id) DO UPDATE SET
-                    subject = EXCLUDED.subject,
-                    predicate = EXCLUDED.predicate,
-                    object = EXCLUDED.object,
-                    status = EXCLUDED.status,
-                    confidence = EXCLUDED.confidence,
-                    importance = EXCLUDED.importance,
-                    updated_at = EXCLUDED.updated_at
                 """,
                 (
                     meta_id,
@@ -238,7 +242,15 @@ class PostgresSidecar(SidecarStore):
             )
             rows = cur.fetchall()
             columns = [desc[0] for desc in cur.description]
-            return [dict(zip(columns, row)) for row in rows]
+            conflicts = [dict(zip(columns, row)) for row in rows]
+
+        if scope is None:
+            return conflicts
+
+        return [
+            row for row in conflicts
+            if scopes_overlap(_decode_json(row.get("scope"), {}), scope)
+        ]
 
     def list_for_user(
         self,
@@ -287,3 +299,45 @@ class PostgresSidecar(SidecarStore):
 
     def close(self) -> None:
         self._conn.close()
+
+
+def _decode_json(value: Any, default: Any) -> Any:
+    if isinstance(value, dict):
+        return value
+    if not isinstance(value, str):
+        return value if value is not None else default
+
+    try:
+        return json.loads(value)
+    except (json.JSONDecodeError, TypeError):
+        return default
+
+
+def _patch_from_metadata(metadata: dict[str, Any]) -> dict[str, Any]:
+    patch: dict[str, Any] = {}
+
+    for field in [
+        "subject",
+        "predicate",
+        "object",
+        "kind",
+        "store",
+        "confidence",
+        "importance",
+        "source",
+        "source_weight",
+        "valid_from",
+        "valid_until",
+        "superseded_by",
+        "last_used_at",
+        "scope",
+        "evidence",
+    ]:
+        if field in metadata and metadata[field] is not None:
+            patch[field] = metadata[field]
+
+    for field in ["success_count", "failure_count"]:
+        if field in metadata:
+            patch[field] = metadata[field]
+
+    return patch

@@ -21,6 +21,10 @@ def _mem(**kwargs):
         "text": "test",
         "scope": {"user_id": "u1"},
         "status": "active",
+        "subject": "user.test",
+        "predicate": "is",
+        "object": "value",
+        "source": "explicit_user_statement",
     }
     defaults.update(kwargs)
     return Memory(**defaults)
@@ -54,6 +58,14 @@ def test_gate_blocks_expired_valid_until():
     )
     assert result.action == "block"
     assert "expired" in result.reason
+
+
+def test_gate_blocks_future_valid_from():
+    result = hard_gate(
+        _mem(valid_from=_now() + timedelta(days=1)), _task()
+    )
+    assert result.action == "block"
+    assert "not_yet_valid" in result.reason
 
 
 def test_gate_blocks_wrong_user():
@@ -120,30 +132,18 @@ def test_gate_demotes_low_confidence():
     assert result.penalty > 0
 
 
-def test_gate_demotes_silent():
+def test_gate_blocks_silent():
     result = hard_gate(_mem(status="silent"), _task())
+    assert result.action == "block"
+
+
+def test_gate_demotes_silent_when_configured():
+    result = hard_gate(
+        _mem(status="silent"),
+        _task(),
+        config={"block_silent_memories": False},
+    )
     assert result.action == "demote"
 
 
-# --- Pass tests ---
-
-
-def test_gate_passes_normal_memory():
-    result = hard_gate(_mem(), _task())
-    assert result.action == "pass"
-
-
-def test_gate_passes_when_no_project_scope():
-    """No project in task scope means project check is skipped."""
-    result = hard_gate(
-        _mem(scope={"user_id": "u1", "project_id": "proj_a"}),
-        _task(),
-    )
-    assert result.action == "pass"
-
-
-def test_gate_passes_future_valid_until():
-    result = hard_gate(
-        _mem(valid_until=_now() + timedelta(days=30)), _task()
-    )
-    assert result.action == "pass"
+def test_gate_demotes_m

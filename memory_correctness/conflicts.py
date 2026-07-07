@@ -13,6 +13,13 @@ from typing import Any
 
 from memory_correctness.models import Memory, ScoringWeights, TaskFrame
 from memory_correctness.scoring import authority_score
+from memory_correctness.scope import (
+    scope_contains,
+    scoped_dimensions_match_task,
+    scopes_equal,
+    scopes_overlap,
+    task_scope_specificity,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -86,6 +93,7 @@ def resolve_conflicts(
     task: TaskFrame,
     weights: ScoringWeights | None = None,
     enable_semantic: bool = True,
+    predicate_modes: dict[str, str] | None = None,
 ) -> tuple[list[Memory], list[dict[str, Any]]]:
     """Resolve conflicts among memory candidates.
 
@@ -98,7 +106,7 @@ def resolve_conflicts(
     # --- Tier 1: Structural conflict detection ---
     groups: dict[tuple, list[Memory]] = {}
     for memory in memories:
-        key = conflict_key(memory)
+        key = _structural_group_key(memory)
         groups.setdefault(key, []).append(memory)
 
     winners: list[Memory] = []
@@ -112,8 +120,8 @@ def resolve_conflicts(
             continue
 
         # Check if the predicate is additive
-        predicate = key[4] if len(key) > 4 else None
-        if predicate and _is_additive_predicate(predicate):
+        predicate = key[2] if len(key) > 2 and key[0] != "__unique__" else None
+        if predicate and _is_additive_predicate(predicate, predicate_modes):
             for m in group:
                 singletons.append(m)
             continue
@@ -128,7 +136,7 @@ def resolve_conflicts(
     # --- Tier 2: Semantic conflict detection ---
     if enable_semantic and len(singletons) > 1:
         sem_winners, sem_suppressed = _resolve_semantic_conflicts(
-            singletons, task, w
+            singletons, task, w, predicate_modes
         )
         winners.extend(sem_winners)
         suppressed.extend(sem_suppressed)
@@ -148,26 +156,40 @@ def _resolve_group(
     task: TaskFrame,
     weights: ScoringWeights,
 ) -> tuple[list[Memory], list[dict[str, Any]]]:
-    """Resolve a structural conflict group by authority score."""
+    """Resolve a structural conflict group by scope-aware authority score."""
     ranked = sorted(
         group,
-        key=lambda m: authority_score(m, task, weights),
+        key=lambda m: _resolution_score(m, task, weights),
         reverse=True,
     )
 
-    winner = ranked[0]
+    winners: list[Memory] = []
     suppressed = []
+    suppressed_ids: set[str] = set()
 
-    for loser in ranked[1:]:
-        suppressed.append(
-            {
-                "memory": loser,
-                "reason": "conflict_lost",
-                "winner": winner.id,
-            }
-        )
+    for winner in ranked:
+        if winner.id in suppressed_ids:
+            continue
 
-    return [winner], suppressed
+        winners.append(winner)
+
+        for loser in ranked:
+            if loser.id == winner.id or loser.id in suppressed_ids:
+                continue
+
+            if not _scopes_can_conflict(winner, loser, task):
+                continue
+
+            suppressed_ids.add(loser.id)
+            suppressed.append(
+                {
+                    "memory": loser,
+                    "reason": "conflict_lost",
+                    "winner": winner.id,
+                }
+            )
+
+    return winners, suppressed
 
 
 # ---------------------------------------------------------------------------
@@ -179,6 +201,7 @@ def _resolve_semantic_conflicts(
     memories: list[Memory],
     task: TaskFrame,
     weights: ScoringWeights,
+    predicate_modes: dict[str, str] | None = None,
 ) -> tuple[list[Memory], list[dict[str, Any]]]:
     """Detect and resolve semantic conflicts among structurally-unique memories.
 
@@ -203,6 +226,9 @@ def _resolve_semantic_conflicts(
             ):
                 continue
 
+            if not _scopes_can_conflict(memories[i], memories[j], task):
+                continue
+
             sim = _triple_similarity(memories[i], memories[j])
 
             if sim >= threshold and _objects_differ(
@@ -215,8 +241,8 @@ def _resolve_semantic_conflicts(
                     memories[j].predicate or ""
                 ).lower()
                 if _is_additive_predicate(
-                    pred_i
-                ) or _is_additive_predicate(pred_j):
+                    pred_i, predicate_modes
+                ) or _is_additive_predicate(pred_j, predicate_modes):
                     continue
 
                 score_i = authority_score(
@@ -315,7 +341,44 @@ def _objects_differ(a: Memory, b: Memory) -> bool:
     return obj_a != obj_b
 
 
-def _is_additive_predicate(predicate: str) -> bool:
+def _structural_group_key(memory: Memory) -> tuple:
+    """Build a broad grouping key before scope-aware resolution."""
+    if not memory.subject or not memory.predicate:
+        return ("__unique__", memory.id)
+
+    return (
+        memory.scope.get("user_id"),
+        memory.subject.lower().strip(),
+        memory.predicate.lower().strip(),
+    )
+
+
+def _resolution_score(
+    memory: Memory,
+    task: TaskFrame,
+    weights: ScoringWeights,
+) -> float:
+    """Rank memories by authority plus current-task scope specificity."""
+    return authority_score(memory, task, weights) + (
+        0.3 * task_scope_specificity(memory.scope, task.scope)
+    )
+
+
+def _scopes_can_conflict(a: Memory, b: Memory, task: TaskFrame) -> bool:
+    """Return True when two scoped memories can contradict in this task."""
+    if not scopes_overlap(a.scope, b.scope):
+        return False
+
+    return scoped_dimensions_match_task(a.scope, task.scope) and \
+           scoped_dimensions_match_task(b.scope, task.scope)
+
+
+def _is_additive_predicate(
+    predicate: str,
+    predicate_modes: dict[str, str] | None = None,
+) -> bool:
     """Check if a predicate allows multiple values."""
     p = predicate.lower().strip()
+    if predicate_modes and p in predicate_modes:
+        return predicate_modes[p] == "additive"
     return p in ADDITIVE_PREDICATES

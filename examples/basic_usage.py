@@ -4,6 +4,11 @@ No external dependencies needed. Run this to see the full pipeline in action.
 
     python examples/basic_usage.py
 """
+from pathlib import Path
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+
 from memory_correctness import MemoryCorrectnessCompiler
 from memory_correctness.models import CompilerConfig
 from memory_correctness.sidecar.sqlite import SQLiteSidecar
