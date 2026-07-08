@@ -194,18 +194,6 @@ compiler.mark_success(result.selected_memory_ids)
 
 ---
 
-## Managed Service (Enqueue AI)
-
-```python
-# Just add a key — everything else stays the same
-compiler = MemoryCorrectnessCompiler(
-    key="sk-...",  # or set ENQUEUE_API_KEY env var
-    store=Mem0Store(client=mem0),
-)
-```
-
----
-
 ## Install
 
 ```bash
@@ -240,5 +228,4 @@ pip install "memory-correctness[all]"                    # everything
 | Sidecar | When | Setup |
 |---------|------|-------|
 | SQLite (default) | Local dev | Automatic — `memory-correctness.db` |
-| Remote | Managed | Pass `key="sk-..."` |
 | Postgres | Production | `sidecar=PostgresSidecar(dsn=...)` |

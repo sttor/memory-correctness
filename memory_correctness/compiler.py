@@ -17,7 +17,7 @@ Usage::
     )
 
 By default, correctness metadata is persisted in ``memory-correctness.db``
-(SQLite). To use Postgres or Redis, pass an explicit sidecar::
+(SQLite). To use Postgres, pass an explicit sidecar::
 
     from memory_correctness.sidecar.postgres import PostgresSidecar
     compiler = MemoryCorrectnessCompiler(
@@ -72,7 +72,6 @@ class MemoryCorrectnessCompiler:
     def __init__(
         self,
         store: MemoryStore,
-        key: str | None = None,
         sidecar: SidecarStore | None = None,
         config: CompilerConfig | None = None,
         extractor: LLMExtractor | None = None,
@@ -83,21 +82,7 @@ class MemoryCorrectnessCompiler:
         self.extractor = extractor
         self.extraction_repair_adapter = extraction_repair_adapter
 
-        # Sidecar resolution order:
-        # 1. Explicit sidecar parameter (user knows what they want)
-        # 2. API key → RemoteSidecar (managed service)
-        # 3. ENQUEUE_API_KEY env var → RemoteSidecar
-        # 4. Default → SQLiteSidecar("memory-correctness.db")
-        if sidecar is not None:
-            self.sidecar = sidecar
-        else:
-            import os
-            resolved_key = key or os.environ.get("ENQUEUE_API_KEY")
-            if resolved_key:
-                from memory_correctness.sidecar.remote import RemoteSidecar
-                self.sidecar = RemoteSidecar(key=resolved_key)
-            else:
-                self.sidecar = SQLiteSidecar("memory-correctness.db")
+        self.sidecar = sidecar or SQLiteSidecar("memory-correctness.db")
 
     # -----------------------------------------------------------------
     # compile: the main pipeline
