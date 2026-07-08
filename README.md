@@ -5,7 +5,11 @@
 Memory providers retrieve candidate memories.
 `memory-correctness` decides which memories are current, scoped, non-contradicted, high-authority, and useful enough to enter the LLM context.
 
-It works with **Mem0**, **Zep**, **Supermemory**, **LangGraph**, **Qdrant**, **pgvector**, or your own memory store.
+The core algorithm works with any store that returns candidate memories. Built-in
+adapters are available for **Mem0**, **Zep**, **Supermemory**, **Qdrant**,
+**pgvector**, and other stores, but third-party provider adapters are
+experimental until you validate them against your provider version and metadata
+shape.
 
 ```
 Memory backend retrieves candidate memories
@@ -159,6 +163,11 @@ return this package's full correctness schema. For best results, write
 memories through `compiler.add_memory()` so correctness metadata is stored in
 both the provider metadata and the sidecar.
 
+The provider adapters are compatibility adapters, not live-provider
+certifications. They are covered by unit tests and fake-client tests; run a
+small live-provider smoke test before relying on a specific hosted API version
+in production.
+
 - **Mem0**: search must be scoped through `filters={"user_id": ...}`. Mem0
   returns memory text, score, metadata, categories, and timestamps; custom
   correctness metadata is available only if supplied on add or hydrated by the
@@ -301,20 +310,23 @@ Every compile returns full transparency:
 ```
 
 
-## Supported Providers
+## Provider Adapters
 
-| Provider | Adapter | Install |
-|----------|---------|---------|
-| Mem0 | `memory_correctness.stores.mem0.Mem0Store` | `pip install "memory-correctness[mem0]"` |
-| Zep | `memory_correctness.stores.zep.ZepStore` | `pip install "memory-correctness[zep]"` |
-| Supermemory | `memory_correctness.stores.supermemory.SupermemoryStore` | `pip install memory-correctness` |
-| Qdrant | `memory_correctness.stores.qdrant.QdrantStore` | `pip install "memory-correctness[qdrant]"` |
-| ChromaDB | `memory_correctness.stores.chroma.ChromaStore` | `pip install "memory-correctness[chroma]"` |
-| Weaviate | `memory_correctness.stores.weaviate.WeaviateStore` | `pip install "memory-correctness[weaviate]"` |
-| Pinecone | `memory_correctness.stores.pinecone.PineconeStore` | `pip install "memory-correctness[pinecone]"` |
-| pgvector | `memory_correctness.stores.pgvector.PgvectorStore` | `pip install "memory-correctness[pgvector]"` |
-| Custom | Extend `MemoryStore` base class | `pip install memory-correctness` |
-| DictStore | `memory_correctness.stores.dict_store.DictStore` | Built-in (testing) |
+Third-party provider adapters are experimental until live-tested against the
+specific SDK/API version you deploy.
+
+| Provider | Adapter | Install | Status |
+|----------|---------|---------|--------|
+| Mem0 | `memory_correctness.stores.mem0.Mem0Store` | `pip install "memory-correctness[mem0]"` | Experimental adapter |
+| Zep | `memory_correctness.stores.zep.ZepStore` | `pip install "memory-correctness[zep]"` | Experimental adapter |
+| Supermemory | `memory_correctness.stores.supermemory.SupermemoryStore` | `pip install memory-correctness` | Experimental adapter |
+| Qdrant | `memory_correctness.stores.qdrant.QdrantStore` | `pip install "memory-correctness[qdrant]"` | Experimental adapter |
+| ChromaDB | `memory_correctness.stores.chroma.ChromaStore` | `pip install "memory-correctness[chroma]"` | Experimental adapter |
+| Weaviate | `memory_correctness.stores.weaviate.WeaviateStore` | `pip install "memory-correctness[weaviate]"` | Experimental adapter |
+| Pinecone | `memory_correctness.stores.pinecone.PineconeStore` | `pip install "memory-correctness[pinecone]"` | Experimental adapter |
+| pgvector | `memory_correctness.stores.pgvector.PgvectorStore` | `pip install "memory-correctness[pgvector]"` | Experimental adapter |
+| Custom | Extend `MemoryStore` base class | `pip install memory-correctness` | Stable interface |
+| DictStore | `memory_correctness.stores.dict_store.DictStore` | Built-in (testing) | Test/demo store |
 
 ## License
 

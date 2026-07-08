@@ -306,6 +306,10 @@ sidecar = PostgresSidecar(dsn="postgresql://user:pass@host:5432/db")
 
 ### Memory Store (Your existing provider)
 
+Third-party provider adapters are experimental compatibility layers. Validate
+search, add, update, delete, scoping, and metadata preservation against the live
+SDK/API version you deploy.
+
 ```python
 # Mem0
 store = Mem0Store(client=MemoryClient(api_key="..."))

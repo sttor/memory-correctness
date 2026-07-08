@@ -1,6 +1,10 @@
 # Integration Cheatsheet
 
-> One import. One function call. Every provider.
+> Adapter examples for common memory stores.
+
+The core MCT algorithm is provider-independent. Third-party provider adapters
+are experimental compatibility layers until you validate them against the live
+SDK/API version and metadata shape you deploy.
 
 ```python
 from memory_correctness import MemoryCorrectnessCompiler
@@ -117,6 +121,10 @@ compiler = MemoryCorrectnessCompiler(
 
 ## Supermemory
 
+Supermemory adapter support is experimental because published SDK/API surfaces
+have varied across versions. Run a live smoke test for search, add, update, and
+delete before relying on this adapter in production.
+
 ```python
 from memory_correctness.stores.supermemory import SupermemoryStore
 
@@ -135,7 +143,7 @@ from langchain_core.prompts import ChatPromptTemplate
 
 llm = ChatOpenAI(model="gpt-4o")
 
-# works with ANY store from above
+# works with any configured MemoryStore adapter.
 result = compiler.compile(user_id="u1", message=query, context={"project_id": "web"})
 
 chain = ChatPromptTemplate.from_messages([
@@ -213,17 +221,17 @@ pip install "memory-correctness[all]"                    # everything
 
 ## Quick Reference
 
-| Provider | Store Class | Needs `embedding_fn`? | Install extra |
-|----------|------------|----------------------|---------------|
-| Mem0 | `Mem0Store` | No | `mem0` |
-| Zep | `ZepStore` | No | `zep` |
-| Supermemory | `SupermemoryStore` | No | — |
-| ChromaDB | `ChromaStore` | No | `chroma` |
-| Qdrant | `QdrantStore` | **Yes** | `qdrant` |
-| Weaviate | `WeaviateStore` | No | `weaviate` |
-| Pinecone | `PineconeStore` | **Yes** | `pinecone` |
-| pgvector | `PgvectorStore` | **Yes** | `pgvector` |
-| DictStore | `DictStore` | No | — |
+| Provider | Store Class | Needs `embedding_fn`? | Install extra | Status |
+|----------|------------|----------------------|---------------|--------|
+| Mem0 | `Mem0Store` | No | `mem0` | Experimental adapter |
+| Zep | `ZepStore` | No | `zep` | Experimental adapter |
+| Supermemory | `SupermemoryStore` | No | — | Experimental adapter |
+| ChromaDB | `ChromaStore` | No | `chroma` | Experimental adapter |
+| Qdrant | `QdrantStore` | **Yes** | `qdrant` | Experimental adapter |
+| Weaviate | `WeaviateStore` | No | `weaviate` | Experimental adapter |
+| Pinecone | `PineconeStore` | **Yes** | `pinecone` | Experimental adapter |
+| pgvector | `PgvectorStore` | **Yes** | `pgvector` | Experimental adapter |
+| DictStore | `DictStore` | No | — | Test/demo store |
 
 | Sidecar | When | Setup |
 |---------|------|-------|

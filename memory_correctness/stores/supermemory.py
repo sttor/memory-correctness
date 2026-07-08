@@ -7,7 +7,7 @@ from memory_correctness.stores.base import MemoryStore
 
 
 class SupermemoryStore(MemoryStore):
-    """Adapter for the Supermemory provider."""
+    """Experimental adapter for the Supermemory provider."""
 
     name = "supermemory"
 
