@@ -49,9 +49,9 @@ all = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/memory-correctness/memory-correctness"
-Repository = "https://github.com/memory-correctness/memory-correctness"
-Issues = "https://github.com/memory-correctness/memory-correctness/issues"
+Homepage = "https://github.com/sttor/memory-correctness"
+Repository = "https://github.com/sttor/memory-correctness"
+Issues = "https://github.com/sttor/memory-correctness/issues"
 
 [tool.setuptools.packages.find]
 include = ["memory_correctness*"]
