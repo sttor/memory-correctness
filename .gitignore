@@ -24,6 +24,9 @@ benchmarks/results/*.md
 *.egg-info/
 dist/
 build/
+.coverage
+coverage.xml
+htmlcov/
 
 # SQLite databases
 *.db
