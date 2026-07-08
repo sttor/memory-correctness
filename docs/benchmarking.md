@@ -242,9 +242,11 @@ abstention_rate: 0.0000
 dangerous_wrong_metadata_rate: 0.0000
 ```
 
-Recorded raw full 570-case local result with parallel extractor calls. The raw
-prediction artifact is not committed; regenerate it before using this number in
-release notes or a paper artifact bundle:
+Local-only raw full 570-case result with parallel extractor calls. The
+repository commits the golden set and scorer, but not the raw prediction JSONL
+for this run. Treat this number as locally reproduced evidence unless you
+regenerate the file in your environment or attach the generated JSONL to a
+release or paper artifact bundle:
 
 ```bash
 python -m memory_correctness.evals.extractor_predictions \

@@ -316,10 +316,13 @@ The reported correctness and invariant results are produced by deterministic
 evaluation scripts over versioned JSONL benchmark corpora. The extractor result
 is produced by running the same golden set through an Azure OpenAI-compatible
 \texttt{gpt-5-mini} endpoint and then scoring the raw JSON predictions with the
-repository evaluator. Live-provider integration scripts are useful for
-engineering validation, but the headline numbers in this paper are controlled
-post-retrieval and extractor evaluations rather than live comparisons against
-commercial memory providers.
+repository evaluator. The repository includes the golden set and scorer, but
+not the generated raw prediction JSONL; therefore extractor numbers should be
+treated as locally reproduced unless that file is regenerated or included in an
+artifact bundle. Live-provider integration scripts are useful for engineering
+validation, but the headline numbers in this paper are controlled post-retrieval
+and extractor evaluations rather than live comparisons against commercial
+memory providers.
 
 \section{Related Work}
 
