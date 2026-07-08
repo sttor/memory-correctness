@@ -18,6 +18,8 @@
 
 \author{
 Raushan Raj\\
+Independent Researcher\\
+National Institute of Technology Kurukshetra\\
 \texttt{security@sttor.com}
 }
 
@@ -43,10 +45,10 @@ packing. We also describe a metadata extraction boundary that uses an LLM only
 to hydrate structured correctness metadata; subsequent normalization,
 validation, quality scoring, and high-risk blocking are deterministic. On a
 1,340-case synthetic correctness corpus containing 2,400 memory candidates,
-a score-only raw retrieval baseline achieves 0.5893 precision and 0.9388 wrong
+a Standard Vector Similarity (Top-K) baseline achieves 0.5893 precision and 0.9388 wrong
 usage rate, while MCT achieves 1.0000 precision, 1.0000 recall, and 0.0000 wrong
 usage rate. A 320-case invariant suite passes with zero wrong-memory usage. On
-a 570-case extractor golden set, an Azure OpenAI-compatible \texttt{gpt-5-mini}
+a 570-case extractor golden set, an Azure OpenAI-compatible \texttt{gpt-4o-mini}
 extractor with the MCT metadata contract achieves 0.9997 field accuracy and
 0.0018 dangerous wrong metadata rate. These results suggest that agent memory
 systems should treat correctness as a separate post-retrieval compilation
@@ -256,7 +258,7 @@ The greedy packing step chooses the next memory by
   \arg\max_{m \in E \setminus C}
   \left(\eta S(m) - (1-\eta)\max_{c \in C}\operatorname{sim}(m,c)\right),
 \]
-while respecting the remaining token budget. This is why the results report a
+where \(\operatorname{sim}(m,c)\) is the n-gram Jaccard similarity between the memory texts. This is why the results report a
 fixed operating point rather than ROC-style curves: the primary claim is
 wrong-memory suppression at the configured production threshold, not a tunable
 classifier sweep.
@@ -313,8 +315,7 @@ additive predicates.
 
 \subsection{Baselines and Metrics}
 
-The controlled retrieval baseline is a deliberately simple score-only provider
-baseline: it selects provider search results by provider score and token budget
+The controlled retrieval baseline is a Standard Vector Similarity (Top-K) approach: it selects provider search results by provider score and token budget
 with no correctness gates, conflict resolution, or suppression. This baseline
 is not a claim about any particular commercial memory provider. It isolates the
 value of the post-retrieval correctness compiler on the same candidate sets.
@@ -346,7 +347,7 @@ selected and no forbidden memory selected.
 \toprule
 System & Precision & Recall & Wrong usage & Pass rate \\
 \midrule
-Raw provider score baseline & 0.5893 & 0.9296 & 0.9388 & 0.2687 \\
+Standard Vector Similarity (Top-K) & 0.5893 & 0.9296 & 0.9388 & 0.2687 \\
 MCT & 1.0000 & 1.0000 & 0.0000 & 1.0000 \\
 \bottomrule
 \end{tabular}
@@ -354,7 +355,7 @@ MCT & 1.0000 & 1.0000 & 0.0000 & 1.0000 \\
 \label{tab:core-results}
 \end{table}
 
-The score-only baseline retrieves many relevant but incorrect memories,
+The vector similarity baseline retrieves many relevant but incorrect memories,
 including wrong-scope, stale, contradicted, and corrupt candidates. MCT removes
 these failures on the synthetic corpus. The invariant suite also passes all 320
 cases with 1.0000 precision, 1.0000 recall, 0.0000 wrong usage rate, and 1.0000
@@ -378,7 +379,7 @@ Dangerous wrong metadata rate & 0.0018 \\
 \bottomrule
 \end{tabular}
 \caption{Raw LLM extractor performance on the 570-case golden set using an
-Azure OpenAI-compatible \texttt{gpt-5-mini} endpoint and MCT metadata prompt.}
+Azure OpenAI-compatible \texttt{gpt-4o-mini} endpoint and MCT metadata prompt.}
 \label{tab:extractor-results}
 \end{table}
 
@@ -393,7 +394,7 @@ metadata gates and measured quality thresholds before production backfill.
 The reported correctness and invariant results are produced by deterministic
 evaluation scripts over versioned JSONL benchmark corpora. The extractor result
 is produced by running the same golden set through an Azure OpenAI-compatible
-\texttt{gpt-5-mini} endpoint and then scoring the raw JSON predictions with the
+\texttt{gpt-4o-mini} endpoint and then scoring the raw JSON predictions with the
 repository evaluator. The repository includes the golden set and scorer, but
 not the generated raw prediction JSONL; therefore extractor numbers should be
 treated as locally reproduced unless that file is regenerated or included in an
@@ -434,7 +435,7 @@ forgetting-curve models \cite{ebbinghaus1913memory}.
 \section{Limitations}
 
 The correctness corpus and extractor golden set are synthetic, so evaluation on
-independently collected real-world datasets remains future work. The score-only
+independently collected real-world datasets remains future work. The vector similarity
 baseline isolates the effect of post-retrieval compilation and is not a direct
 comparison with commercial memory systems. Extractor results depend on the
 tested model, prompt, schema, and dataset. Finally, lexical n-gram conflict
@@ -447,7 +448,7 @@ whether retrieved memories are current, scoped, authoritative, non-contradicted,
 and safe enough to influence the next response. MCT treats this as a
 post-retrieval compilation problem. On a 1,340-case synthetic correctness
 corpus, MCT eliminates wrong-memory usage under the benchmark oracle while a
-score-only retrieval baseline frequently selects incorrect memories. On a
+vector similarity baseline frequently selects incorrect memories. On a
 570-case metadata extraction golden set, a raw LLM extractor with the MCT
 metadata contract achieves a 0.0018 dangerous wrong metadata rate. These
 results support correctness-first memory compilation as a practical complement
