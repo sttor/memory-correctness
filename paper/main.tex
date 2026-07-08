@@ -433,19 +433,12 @@ forgetting-curve models \cite{ebbinghaus1913memory}.
 
 \section{Limitations}
 
-The current evaluation has several limitations. First, the primary correctness
-corpus and extractor golden set are synthetic and template-generated. They are
-useful for regression testing and adversarial coverage, but they do not replace
-externally collected production traces. Second, the raw provider baseline is a
-controlled score-only baseline, not a live comparison against Mem0,
-Supermemory, Zep, or any other managed memory provider. Third, extractor
-results are specific to the tested model, prompt, schema, and golden set.
-Different domains should run their own extractor golden tests and, when needed,
-provide explicit taxonomy adapters. Fourth, the current scope model focuses on
-user, project, domain, and session dimensions; production SaaS deployments may
-need organization, workspace, team, tenant, agent, or thread dimensions. Fifth,
-semantic conflict detection uses lexical n-gram similarity and can miss
-paraphrased contradictions.
+The correctness corpus and extractor golden set are synthetic, so evaluation on
+independently collected real-world datasets remains future work. The score-only
+baseline isolates the effect of post-retrieval compilation and is not a direct
+comparison with commercial memory systems. Extractor results depend on the
+tested model, prompt, schema, and dataset. Finally, lexical n-gram conflict
+detection may miss paraphrased contradictions.
 
 \section{Conclusion}
 
