@@ -1,0 +1,55 @@
+\begin{thebibliography}{1}
+
+\bibitem{alchourron1985logic}
+Carlos~E. Alchourr{\'o}n, Peter G{\"a}rdenfors, and David Makinson.
+\newblock On the logic of theory change: Partial meet contraction and revision
+  functions.
+\newblock {\em The Journal of Symbolic Logic}, 50(2):510--530, 1985.
+
+\bibitem{carbonell1998mmr}
+Jaime Carbonell and Jade Goldstein.
+\newblock The use of mmr, diversity-based reranking for reordering documents
+  and producing summaries.
+\newblock In {\em Proceedings of the 21st Annual International ACM SIGIR
+  Conference on Research and Development in Information Retrieval}, pages
+  335--336, 1998.
+
+\bibitem{ebbinghaus1913memory}
+Hermann Ebbinghaus.
+\newblock {\em Memory: A Contribution to Experimental Psychology}.
+\newblock Teachers College, Columbia University, 1913.
+
+\bibitem{lewis2020rag}
+Patrick Lewis, Ethan Perez, Aleksandra Piktus, Fabio Petroni, Vladimir
+  Karpukhin, Naman Goyal, Heinrich K{\"u}ttler, Mike Lewis, Wen-tau Yih, Tim
+  Rockt{\"a}schel, Sebastian Riedel, and Douwe Kiela.
+\newblock Retrieval-augmented generation for knowledge-intensive nlp tasks.
+\newblock In {\em Advances in Neural Information Processing Systems},
+  volume~33, pages 9459--9474, 2020.
+
+\bibitem{packer2023memgpt}
+Charles Packer, Sarah Wooders, Kevin Lin, Vivian Fang, Shishir~G. Patil, Ion
+  Stoica, and Joseph~E. Gonzalez.
+\newblock Memgpt: Towards llms as operating systems.
+\newblock {\em arXiv preprint arXiv:2310.08560}, 2023.
+
+\bibitem{park2023generative}
+Joon~Sung Park, Joseph~C. O'Brien, Carrie~J. Cai, Meredith~Ringel Morris, Percy
+  Liang, and Michael~S. Bernstein.
+\newblock Generative agents: Interactive simulacra of human behavior.
+\newblock In {\em Proceedings of the 36th Annual ACM Symposium on User
+  Interface Software and Technology}, 2023.
+
+\bibitem{robertson2004bm25f}
+Stephen Robertson, Hugo Zaragoza, and Michael Taylor.
+\newblock Simple bm25 extension to multiple weighted fields.
+\newblock In {\em Proceedings of the Thirteenth ACM International Conference on
+  Information and Knowledge Management}, pages 42--49, 2004.
+
+\bibitem{wu2024longmemeval}
+Di~Wu, Hongwei Wang, Wenhao Yu, Yuwei Zhang, Kai-Wei Chang, and Dong Yu.
+\newblock Longmemeval: Benchmarking chat assistants on long-term interactive
+  memory.
+\newblock {\em arXiv preprint arXiv:2410.10813}, 2024.
+
+\end{thebibliography}

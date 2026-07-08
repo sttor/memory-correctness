@@ -20,6 +20,7 @@ from memory_correctness.models import (
     TaskFrame,
     clamp,
 )
+from memory_correctness.relevance import hybrid_relevance_score
 from memory_correctness.scope import task_scope_specificity
 
 
@@ -52,7 +53,7 @@ def correctness_score(
     s_scope = scope_score(memory, task)
     s_authority = authority_score(memory, task, w)
     s_freshness = freshness_score(memory, task, w)
-    s_semantic = memory.semantic_score
+    s_semantic = hybrid_relevance_score(memory, task, w)
     s_usage = usage_score(memory)
     s_evidence = evidence_score(memory, task.now)
     s_importance = memory.importance

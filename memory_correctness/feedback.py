@@ -10,7 +10,11 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any
 
-from memory_correctness.extraction import extract_correctness_metadata, LLMExtractor
+from memory_correctness.extraction import (
+    LLMExtractor,
+    MetadataRepairAdapter,
+    extract_correctness_metadata,
+)
 from memory_correctness.sidecar.base import SidecarStore
 from memory_correctness.stores.base import MemoryStore
 
@@ -66,11 +70,17 @@ def observe_correction(
     sidecar: SidecarStore,
     backend: MemoryStore,
     extractor: LLMExtractor | None = None,
+    repair_adapter: MetadataRepairAdapter | None = None,
 ) -> dict[str, Any]:
     """Process a user correction."""
     mark_failure(used_memory_ids, sidecar)
 
-    new_meta = extract_correctness_metadata(feedback_text, user_id, extractor)
+    new_meta = extract_correctness_metadata(
+        feedback_text,
+        user_id,
+        extractor,
+        repair_adapter=repair_adapter,
+    )
     new_meta["source"] = "explicit_user_correction"
     new_meta["source_weight"] = 1.0
     new_meta["confidence"] = max(float(new_meta.get("confidence", 0.9)), 0.9)

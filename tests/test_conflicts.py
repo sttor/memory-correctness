@@ -149,7 +149,9 @@ def test_project_specific_preference_does_not_suppress_global_without_task_scope
 
 def test_additive_predicate_detection():
     assert _is_additive_predicate("likes")
+    assert _is_additive_predicate("like")
     assert _is_additive_predicate("knows")
+    assert _is_additive_predicate("used before")
     assert not _is_additive_predicate("prefers")
     assert not _is_additive_predicate("uses")
 
@@ -161,6 +163,34 @@ def test_additive_predicate_no_conflict():
     winners, suppressed = resolve_conflicts([m1, m2], _task())
     assert len(winners) == 2
     assert len(suppressed) == 0
+
+
+def test_predicate_aliases_conflict_under_canonical_key():
+    old = _mem(
+        "old",
+        subject="User Style",
+        predicate="prefer",
+        object="detailed",
+        source="explicit_user_statement",
+        source_weight=0.9,
+        confidence=0.8,
+        updated_at=datetime(2026, 1, 1, tzinfo=timezone.utc),
+    )
+    new = _mem(
+        "new",
+        subject="user.style",
+        predicate="prefers",
+        object="short",
+        source="explicit_user_correction",
+        source_weight=1.0,
+        confidence=0.95,
+        updated_at=datetime(2026, 6, 1, tzinfo=timezone.utc),
+    )
+
+    winners, suppressed = resolve_conflicts([old, new], _task())
+
+    assert {m.id for m in winners} == {"new"}
+    assert {s["memory"].id for s in suppressed} == {"old"}
 
 
 # --- Text similarity ---

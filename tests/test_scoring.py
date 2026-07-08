@@ -3,6 +3,10 @@
 from datetime import datetime, timezone, timedelta
 
 from memory_correctness.models import Memory, TaskFrame
+from memory_correctness.relevance import (
+    hybrid_relevance_score,
+    lexical_relevance_score,
+)
 from memory_correctness.scoring import (
     authority_score,
     correctness_score,
@@ -175,6 +179,63 @@ def test_evidence_score_user_statement():
     m = _mem(evidence=[{"type": "user_statement", "timestamp": _now()}])
     score = evidence_score(m, _now())
     assert score > 0.7
+
+
+# --- Hybrid relevance ---
+
+
+def test_lexical_relevance_matches_query_terms():
+    task = _task(message="What editor do I prefer?")
+    m = _mem(text="User prefers VS Code as their editor.")
+
+    assert lexical_relevance_score(m, task) > 0.5
+
+
+def test_lexical_relevance_ignores_stopword_only_query():
+    task = _task(message="what should I do")
+    m = _mem(text="User prefers VS Code as their editor.")
+
+    assert lexical_relevance_score(m, task) == 0.0
+
+
+def test_hybrid_relevance_damps_provider_score_without_lexical_match():
+    task = _task(message="What editor do I prefer?")
+    relevant = _mem(
+        text="User prefers VS Code as their editor.",
+        semantic_score=0.35,
+    )
+    provider_spike = _mem(
+        text="Production deployment target is Kubernetes.",
+        subject="deployment.target",
+        predicate="is",
+        object="kubernetes",
+        semantic_score=1.0,
+    )
+
+    assert hybrid_relevance_score(relevant, task) > hybrid_relevance_score(
+        provider_spike,
+        task,
+    )
+
+
+def test_correctness_score_prefers_relevant_memory_over_provider_spike():
+    task = _task(message="What editor do I prefer?")
+    relevant = _mem(
+        text="User prefers VS Code as their editor.",
+        semantic_score=0.35,
+    )
+    provider_spike = _mem(
+        text="Production deployment target is Kubernetes.",
+        subject="deployment.target",
+        predicate="is",
+        object="kubernetes",
+        semantic_score=1.0,
+    )
+
+    assert correctness_score(relevant, task) > correctness_score(
+        provider_spike,
+        task,
+    )
 
 
 # --- Authority score ---

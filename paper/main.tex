@@ -1,0 +1,381 @@
+\pdfoutput=1
+\documentclass[11pt]{article}
+
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{hyperref}
+\usepackage{xcolor}
+
+\hypersetup{
+  colorlinks=true,
+  linkcolor=blue,
+  citecolor=blue,
+  urlcolor=blue
+}
+
+\title{Correctness-First Memory Compilation for LLM Agents}
+
+\author{
+Raushan Kumar\\
+EnqueueAI\\
+\texttt{shemnt.raj38@gmail.com}
+}
+
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Long-term memory systems for large language model (LLM) agents usually optimize
+retrieval relevance: given a user query, they return memories that appear
+semantically related. Relevance, however, is not sufficient for safe agent
+behavior. A retrieved memory can be stale, contradicted, expired, scoped to the
+wrong user or project, inferred from weak evidence, or superseded by a later
+correction. We introduce \emph{Memory Correctness Transformation} (MCT), a
+post-retrieval memory compiler that filters, resolves, scores, and packs memory
+candidates before they enter an LLM context. MCT separates retrieval from
+correctness: existing memory providers continue to retrieve candidates, while
+MCT enforces deterministic correctness constraints over structured metadata.
+The compiler combines hard gates, scope-aware conflict resolution, authority
+scoring, temporal decay, provider-score calibration, and diversity-aware context
+packing. We also describe a metadata extraction boundary that uses an LLM only
+to hydrate structured correctness metadata; subsequent normalization,
+validation, quality scoring, and high-risk blocking are deterministic. On a
+1,340-case synthetic correctness corpus containing 2,400 memory candidates,
+a score-only raw retrieval baseline achieves 0.5893 precision and 0.9388 wrong
+usage rate, while MCT achieves 1.0000 precision, 1.0000 recall, and 0.0000 wrong
+usage rate. A 320-case invariant suite passes with zero wrong-memory usage. On
+a 570-case extractor golden set, an Azure OpenAI-compatible \texttt{gpt-5-mini}
+extractor with the MCT metadata contract achieves 0.9997 field accuracy and
+0.0018 dangerous wrong metadata rate. These results suggest that agent memory
+systems should treat correctness as a separate post-retrieval compilation
+problem rather than as a side effect of vector similarity.
+\end{abstract}
+
+\section{Introduction}
+
+LLM agents increasingly rely on long-term memory to support personalization,
+workflow continuity, and multi-session reasoning. Existing systems commonly use
+embedding retrieval or hybrid search to locate memories relevant to the current
+query. This design is natural, but it leaves an important gap: a memory can be
+relevant and still be wrong for the current response. For example, an agent may
+retrieve an outdated preference, a project-specific fact from the wrong project,
+an inferred belief that conflicts with an explicit user correction, or a deleted
+memory that should no longer influence behavior.
+
+This paper studies \emph{memory correctness} as a post-retrieval problem. We
+ask: after a memory backend returns candidate memories, which of them are
+correct enough to place in the LLM context now? The answer depends on more than
+semantic similarity. It depends on ownership, task scope, recency, lifecycle
+state, source authority, conflict structure, and whether the memory has enough
+structured metadata to be trusted.
+
+We present Memory Correctness Transformation (MCT), implemented as a compiler
+between a memory provider and the LLM prompt. MCT is provider-agnostic: it can
+sit on top of vector databases, managed memory providers, or simple local
+stores. The provider retrieves candidates; MCT normalizes them, hydrates or
+validates sidecar metadata, applies hard gates, resolves conflicts, computes a
+correctness score, and packs a bounded memory context.
+
+Our contributions are:
+
+\begin{enumerate}
+  \item We formulate post-retrieval memory correctness as a compilation problem
+  distinct from retrieval relevance.
+  \item We introduce a deterministic MCT pipeline with explicit gates,
+  scope-aware conflict resolution, authority scoring, temporal decay, hybrid
+  relevance calibration, and MMR-based context packing.
+  \item We define a structured metadata contract for memories and a
+  production-oriented LLM extraction boundary with deterministic normalization,
+  source-confidence caps, quality bands, and optional taxonomy adapters.
+  \item We provide a synthetic correctness benchmark, invariant suite, and
+  extractor golden set for evaluating wrong-memory suppression, scope leakage,
+  stale-memory leakage, conflict resolution, and extractor reliability.
+\end{enumerate}
+
+\section{Problem Setting}
+
+Let a memory backend return candidates
+\[
+  R(q, u) = \{m_1, \ldots, m_n\}
+\]
+for query \(q\) and user \(u\). Each candidate has text, a backend score, and
+possibly metadata. Retrieval optimizes relevance, but the agent needs a
+compiled memory context
+\[
+  C = \operatorname{MCT}(R, q, u, s, b),
+\]
+where \(s\) is the current task scope and \(b\) is a token budget. The compiled
+context should maximize useful correct memories while suppressing wrong,
+stale, contradicted, or inapplicable memories.
+
+We use a structured memory metadata contract:
+
+\begin{center}
+\begin{tabular}{ll}
+\toprule
+Field & Purpose \\
+\midrule
+\texttt{subject} & Stable entity path, e.g. \texttt{user.editor} \\
+\texttt{predicate} & Canonical relation, e.g. \texttt{prefers}, \texttt{uses} \\
+\texttt{object} & Scalar value of the memory \\
+\texttt{scope} & User/project/domain/session applicability \\
+\texttt{kind} & Preference, fact, rule, correction, temporary, critical \\
+\texttt{status} & Active, silent, superseded, deleted, expired \\
+\texttt{source} & Explicit correction, explicit statement, observed, inferred \\
+\texttt{confidence} & Extractor or provider confidence, source-capped \\
+\texttt{valid\_from/until} & Temporal validity interval \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+This representation is intentionally simple. The goal is not to replace memory
+retrieval; it is to give a post-retrieval compiler enough structure to reject
+dangerous or inapplicable candidates.
+
+\section{Memory Correctness Transformation}
+
+MCT is a pipeline with seven stages.
+
+\paragraph{Normalization.}
+Provider-specific records are converted to a common \texttt{Memory} object.
+The normalizer decodes JSON metadata, canonicalizes predicates, normalizes
+source and lifecycle labels, parses timestamps, and preserves provider scores.
+
+\paragraph{Metadata hydration.}
+If provider metadata is incomplete, MCT can merge sidecar metadata from
+SQLite/Postgres or hydrate metadata using a configured extractor. By default,
+LLM extraction is used on the write/backfill path, not the hot read path.
+Missing metadata is conservatively demoted or blocked depending on task risk.
+
+\paragraph{Hard gates.}
+Hard gates remove or demote candidates before scoring. They block deleted,
+superseded, expired, future-valid, wrong-user, wrong-project, wrong-domain, and
+wrong-session memories. Critical memories are protected. In high-risk contexts,
+unstructured or low-quality metadata is blocked. Inferred memories are blocked
+for high-risk tasks and demoted for normal-risk tasks.
+
+\paragraph{Conflict resolution.}
+MCT groups memories by canonical subject and predicate, then resolves exclusive
+predicate conflicts using authority and scope specificity. Additive predicates,
+such as \texttt{likes} or \texttt{has\_used}, are allowed to retain multiple
+values. Semantic conflicts are detected with n-gram Jaccard similarity over
+memory triples and resolved by authority score. This design is inspired by
+belief revision: new or more authoritative information can defeat older or
+weaker beliefs while preserving non-conflicting memories
+\cite{alchourron1985logic}.
+
+\paragraph{Correctness scoring.}
+Surviving candidates receive a score:
+\[
+  S(m) = \operatorname{clamp}(B(m) \cdot P(m) - G(m)),
+\]
+where \(B(m)\) is a weighted base quality score, \(P(m)\) is a multiplicative
+penalty multiplier, and \(G(m)\) is any gate penalty. Base quality combines
+scope match, authority, freshness, hybrid relevance, usage reliability,
+evidence, and importance. Authority is computed with a log-linear model over
+source weight, confidence, freshness, and scope specificity, with explicit user
+corrections receiving the strongest prior authority.
+
+\paragraph{Temporal and usage modeling.}
+Freshness uses a hyperbolic time discount. Staleness uses kind-specific
+exponential decay, loosely motivated by forgetting-curve models
+\cite{ebbinghaus1913memory}. Usage reliability uses a Beta-Binomial posterior:
+\[
+  U(m) = \frac{1 + \text{successes}}{2 + \text{successes} + \text{failures}}.
+\]
+Repeated failures can auto-silence a memory.
+
+\paragraph{Packing.}
+Finally, selected memories are packed under a token budget. Protected memories
+are inserted first. Remaining candidates are selected with Maximal Marginal
+Relevance (MMR) \cite{carbonell1998mmr} to balance correctness score and
+diversity, reducing redundant memory context.
+
+\section{Metadata Extraction Boundary}
+
+MCT is deterministic after correctness metadata exists. However, many memory
+providers store raw text and do not return the full MCT schema. We therefore
+include a pluggable LLM metadata extractor.
+
+The extractor is deliberately not trusted as the correctness mechanism. It
+produces a JSON object; deterministic code then parses, normalizes, validates,
+caps confidence by source, assigns a metadata quality band, and either accepts,
+demotes, blocks, or abstains. We distinguish three layers:
+
+\begin{enumerate}
+  \item \textbf{Prompted extraction:} an LLM maps memory text into the metadata
+  schema.
+  \item \textbf{Generic deterministic contract:} canonicalization, scope
+  enforcement, confidence caps, schema validation, and quality scoring.
+  \item \textbf{Optional taxonomy adapters:} deployment-specific mappings for
+  custom subjects or domains. These are explicitly opt-in and not part of the
+  universal core.
+\end{enumerate}
+
+This separation is important. A pattern-specific repair rule may help one
+benchmark or customer, but embedding such rules in a general correctness
+algorithm risks overfitting. The framework therefore includes adapter hooks, not
+hardcoded product assumptions.
+
+\section{Evaluation}
+
+\subsection{Benchmarks}
+
+We evaluate three aspects of the system.
+
+\paragraph{Synthetic correctness corpus.}
+The main corpus contains 1,340 cases and 2,400 memory candidates. It covers
+clean preferences, long facts, correction conflicts, user/project/domain scope
+leakage, lifecycle states, inferred high-risk memories, missing metadata,
+additive predicates, provider score noise, long noisy memories, corrupt
+metadata, exact duplicates, and token-budget pressure.
+
+\paragraph{Invariant suite.}
+The invariant suite contains 320 property-style cases targeting lifecycle,
+scope, correction chains, additive predicates, high-risk metadata, duplicate
+handling, and provider score noise.
+
+\paragraph{Extractor golden set.}
+The extractor golden set contains 570 cases across preferences, corrections,
+project facts, temporary memories, lifecycle statuses, session scope, critical
+rules, observed behavior, inferred memories, ambiguous inferred memories, and
+additive predicates.
+
+\subsection{Baselines and Metrics}
+
+The controlled retrieval baseline is a deliberately simple score-only provider
+baseline: it selects provider search results by provider score and token budget
+with no correctness gates, conflict resolution, or suppression. This baseline
+is not a claim about any particular commercial memory provider. It isolates the
+value of the post-retrieval correctness compiler on the same candidate sets.
+
+We report precision, recall, wrong usage rate, and pass rate. Wrong usage rate
+is the fraction of expected-suppressed memories that entered the compiled
+context. For extraction, we report field accuracy, exact match, critical match,
+schema validity, abstention rate, and dangerous wrong metadata rate. A dangerous
+wrong metadata prediction is schema-valid but mismatches critical fields such as
+subject, predicate, object, scope, or source.
+
+\section{Results}
+
+\subsection{Post-Retrieval Correctness}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lrrrr}
+\toprule
+System & Precision & Recall & Wrong usage & Pass rate \\
+\midrule
+Raw provider score baseline & 0.5893 & 0.9296 & 0.9388 & 0.2687 \\
+MCT & 1.0000 & 1.0000 & 0.0000 & 1.0000 \\
+\bottomrule
+\end{tabular}
+\caption{Results on the 1,340-case synthetic correctness corpus.}
+\label{tab:core-results}
+\end{table}
+
+The score-only baseline retrieves many relevant but incorrect memories,
+including wrong-scope, stale, contradicted, and corrupt candidates. MCT removes
+these failures on the synthetic corpus. The invariant suite also passes all 320
+cases with 1.0000 precision, 1.0000 recall, 0.0000 wrong usage rate, and 1.0000
+pass rate.
+
+\subsection{Extractor Reliability}
+
+\begin{table}[h]
+\centering
+\begin{tabular}{lr}
+\toprule
+Metric & Value \\
+\midrule
+Total cases & 570 \\
+Field accuracy & 0.9997 \\
+Exact match rate & 0.9982 \\
+Critical match rate & 0.9982 \\
+Schema valid rate & 1.0000 \\
+Abstention rate & 0.0000 \\
+Dangerous wrong metadata rate & 0.0018 \\
+\bottomrule
+\end{tabular}
+\caption{Raw LLM extractor performance on the 570-case golden set using an
+Azure OpenAI-compatible \texttt{gpt-5-mini} endpoint and MCT metadata prompt.}
+\label{tab:extractor-results}
+\end{table}
+
+The final full run had one residual critical mismatch on an analytics backend
+memory: the extractor omitted \texttt{scope.domain=backend} while correctly
+extracting the project, predicate, object, source, and subject. This illustrates
+a key design point: even strong extractor prompts still need deterministic
+metadata gates and measured quality thresholds before production backfill.
+
+\subsection{Reproducibility}
+
+The reported correctness and invariant results are produced by deterministic
+evaluation scripts over versioned JSONL benchmark corpora. The extractor result
+is produced by running the same golden set through an Azure OpenAI-compatible
+\texttt{gpt-5-mini} endpoint and then scoring the raw JSON predictions with the
+repository evaluator. Live-provider integration scripts are useful for
+engineering validation, but the headline numbers in this paper are controlled
+post-retrieval and extractor evaluations rather than live comparisons against
+commercial memory providers.
+
+\section{Related Work}
+
+Retrieval-augmented generation (RAG) combines parametric LLMs with
+non-parametric memory stores and has become a standard architecture for
+knowledge-intensive generation \cite{lewis2020rag}. Agent memory systems extend
+this idea to long-running personalization and task continuity. Generative
+Agents demonstrated an architecture that stores observations, retrieves
+memories, and synthesizes reflections for believable agent behavior
+\cite{park2023generative}. MemGPT proposed managing multiple memory tiers for
+LLM agents under context-window constraints \cite{packer2023memgpt}.
+
+Long-term memory evaluation has also matured. LongMemEval evaluates
+information extraction, multi-session reasoning, temporal reasoning, knowledge
+updates, and abstention in chat assistants \cite{wu2024longmemeval}. MCT is
+complementary to these efforts: it does not replace indexing or reading
+architectures, but adds a correctness compiler after retrieval and before the
+LLM context.
+
+The MCT design also draws on classical retrieval and reasoning ideas:
+belief-revision-inspired conflict handling \cite{alchourron1985logic},
+field-weighted scoring related to BM25F \cite{robertson2004bm25f}, MMR
+diversity selection \cite{carbonell1998mmr}, and temporal decay motivated by
+forgetting-curve models \cite{ebbinghaus1913memory}.
+
+\section{Limitations}
+
+The current evaluation has several limitations. First, the primary correctness
+corpus and extractor golden set are synthetic and template-generated. They are
+useful for regression testing and adversarial coverage, but they do not replace
+externally collected production traces. Second, the raw provider baseline is a
+controlled score-only baseline, not a live comparison against Mem0,
+Supermemory, Zep, or any other managed memory provider. Third, extractor
+results are specific to the tested model, prompt, schema, and golden set.
+Different domains should run their own extractor golden tests and, when needed,
+provide explicit taxonomy adapters. Fourth, the current scope model focuses on
+user, project, domain, and session dimensions; production SaaS deployments may
+need organization, workspace, team, tenant, agent, or thread dimensions. Fifth,
+semantic conflict detection uses lexical n-gram similarity and can miss
+paraphrased contradictions.
+
+\section{Conclusion}
+
+Memory retrieval is not memory correctness. LLM agents need a layer that decides
+whether retrieved memories are current, scoped, authoritative, non-contradicted,
+and safe enough to influence the next response. MCT treats this as a
+post-retrieval compilation problem. On a 1,340-case synthetic correctness
+corpus, MCT eliminates wrong-memory usage under the benchmark oracle while a
+score-only retrieval baseline frequently selects incorrect memories. On a
+570-case metadata extraction golden set, a raw LLM extractor with the MCT
+metadata contract achieves a 0.0018 dangerous wrong metadata rate. These
+results support correctness-first memory compilation as a practical complement
+to retrieval-oriented agent memory systems.
+
+\bibliographystyle{plain}
+\bibliography{references}
+
+\end{document}

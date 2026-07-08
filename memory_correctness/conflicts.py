@@ -14,49 +14,26 @@ from typing import Any
 from memory_correctness.models import Memory, ScoringWeights, TaskFrame
 from memory_correctness.scoring import authority_score
 from memory_correctness.scope import (
-    scope_contains,
     scoped_dimensions_match_task,
-    scopes_equal,
     scopes_overlap,
     task_scope_specificity,
 )
+from memory_correctness.taxonomy import (
+    ADDITIVE_PREDICATES,
+    EXCLUSIVE_PREDICATES,
+    canonical_predicate,
+    canonical_subject,
+    is_additive_predicate,
+)
 
 
-# ---------------------------------------------------------------------------
-# Predicate taxonomy
-# ---------------------------------------------------------------------------
-
-EXCLUSIVE_PREDICATES: set[str] = {
-    "prefers",
-    "uses",
-    "lives_in",
-    "works_at",
-    "default_is",
-    "is",
-    "has",
-    "wants",
-    "needs",
-    "current",
-    "preferred",
-    "chosen",
-    "selected",
-    "primary",
-}
-
-ADDITIVE_PREDICATES: set[str] = {
-    "likes",
-    "knows",
-    "has_used",
-    "interested_in",
-    "speaks",
-    "enjoys",
-    "follows",
-    "subscribes",
-    "member_of",
-    "can",
-    "learned",
-    "visited",
-}
+__all__ = [
+    "ADDITIVE_PREDICATES",
+    "EXCLUSIVE_PREDICATES",
+    "conflict_key",
+    "resolve_conflicts",
+    "text_similarity",
+]
 
 
 # ---------------------------------------------------------------------------
@@ -74,12 +51,17 @@ def conflict_key(memory: Memory) -> tuple:
     if not memory.subject or not memory.predicate:
         return ("__unique__", memory.id)
 
+    subject = canonical_subject(memory.subject)
+    predicate = canonical_predicate(memory.predicate)
+    if not subject or not predicate:
+        return ("__unique__", memory.id)
+
     return (
         memory.scope.get("user_id"),
         memory.scope.get("project_id"),
         memory.scope.get("domain"),
-        memory.subject.lower().strip(),
-        memory.predicate.lower().strip(),
+        subject,
+        predicate,
     )
 
 
@@ -234,12 +216,8 @@ def _resolve_semantic_conflicts(
             if sim >= threshold and _objects_differ(
                 memories[i], memories[j]
             ):
-                pred_i = (
-                    memories[i].predicate or ""
-                ).lower()
-                pred_j = (
-                    memories[j].predicate or ""
-                ).lower()
+                pred_i = canonical_predicate(memories[i].predicate)
+                pred_j = canonical_predicate(memories[j].predicate)
                 if _is_additive_predicate(
                     pred_i, predicate_modes
                 ) or _is_additive_predicate(pred_j, predicate_modes):
@@ -289,9 +267,9 @@ def _triple_text(memory: Memory) -> str:
     """Build a text representation of a memory's triple."""
     parts = []
     if memory.subject:
-        parts.append(memory.subject.lower())
+        parts.append(canonical_subject(memory.subject) or "")
     if memory.predicate:
-        parts.append(memory.predicate.lower())
+        parts.append(canonical_predicate(memory.predicate) or "")
     if memory.object:
         parts.append(memory.object.lower())
     return " ".join(parts)
@@ -346,10 +324,15 @@ def _structural_group_key(memory: Memory) -> tuple:
     if not memory.subject or not memory.predicate:
         return ("__unique__", memory.id)
 
+    subject = canonical_subject(memory.subject)
+    predicate = canonical_predicate(memory.predicate)
+    if not subject or not predicate:
+        return ("__unique__", memory.id)
+
     return (
         memory.scope.get("user_id"),
-        memory.subject.lower().strip(),
-        memory.predicate.lower().strip(),
+        subject,
+        predicate,
     )
 
 
@@ -378,7 +361,4 @@ def _is_additive_predicate(
     predicate_modes: dict[str, str] | None = None,
 ) -> bool:
     """Check if a predicate allows multiple values."""
-    p = predicate.lower().strip()
-    if predicate_modes and p in predicate_modes:
-        return predicate_modes[p] == "additive"
-    return p in ADDITIVE_PREDICATES
+    return is_additive_predicate(predicate, predicate_modes)

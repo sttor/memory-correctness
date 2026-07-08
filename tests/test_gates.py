@@ -94,6 +94,15 @@ def test_gate_blocks_wrong_domain():
     assert "wrong_domain" in result.reason
 
 
+def test_gate_blocks_wrong_session():
+    result = hard_gate(
+        _mem(scope={"user_id": "u1", "session_id": "s1"}),
+        _task(scope={"session_id": "s2"}),
+    )
+    assert result.action == "block"
+    assert "wrong_session" in result.reason
+
+
 def test_gate_blocks_inferred_high_risk():
     result = hard_gate(
         _mem(source="inferred"), _task(risk="high")
@@ -162,6 +171,35 @@ def test_gate_blocks_missing_metadata_high_risk():
     )
     assert result.action == "block"
     assert "missing_correctness_metadata" in result.reason
+
+
+def test_gate_blocks_low_quality_metadata_high_risk():
+    result = hard_gate(
+        _mem(metadata_quality="low"),
+        _task(risk="high"),
+    )
+    assert result.action == "block"
+    assert result.reason == "metadata_quality_low"
+
+
+def test_gate_demotes_low_quality_metadata_normal_risk():
+    result = hard_gate(
+        _mem(metadata_quality="low"),
+        _task(risk="normal"),
+    )
+    assert result.action == "demote"
+    assert result.reason == "metadata_quality_low"
+    assert result.penalty > 0
+
+
+def test_gate_demotes_medium_quality_metadata_high_risk():
+    result = hard_gate(
+        _mem(metadata_quality="medium"),
+        _task(risk="high"),
+    )
+    assert result.action == "demote"
+    assert result.reason == "metadata_quality_medium"
+    assert result.penalty > 0
 
 
 # --- Pass tests ---

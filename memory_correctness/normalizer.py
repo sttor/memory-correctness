@@ -7,6 +7,11 @@ from datetime import datetime, timezone
 from typing import Any
 
 from memory_correctness.models import Memory
+from memory_correctness.taxonomy import (
+    normalize_correctness_metadata,
+    normalize_scope,
+    source_weight_for,
+)
 
 
 def normalize_provider_memory(
@@ -34,7 +39,11 @@ def normalize_provider_memory(
         or ""
     )
 
-    metadata = _coerce_metadata(raw.get("metadata", {}))
+    metadata = normalize_correctness_metadata(
+        _coerce_metadata(raw.get("metadata", {})),
+        user_id=user_id,
+        force_user_id=False,
+    )
 
     # Parse timestamps
     created_at = _parse_ts(
@@ -68,7 +77,7 @@ def normalize_provider_memory(
         subject=metadata.get("subject"),
         predicate=metadata.get("predicate"),
         object=metadata.get("object"),
-        scope={"user_id": user_id, **_coerce_mapping(metadata.get("scope"))},
+        scope=normalize_scope(metadata.get("scope"), user_id=user_id),
         status=metadata.get("status", "active"),
         confidence=float(metadata.get("confidence", 0.7)),
         importance=float(metadata.get("importance", 0.5)),
@@ -84,6 +93,7 @@ def normalize_provider_memory(
         superseded_by=metadata.get("superseded_by"),
         semantic_score=float(raw.get("score", 0.0)),
         evidence=metadata.get("evidence", []),
+        **_extra_metadata_fields(metadata),
     )
 
 
@@ -94,6 +104,7 @@ def merge_memory_with_meta(
 
     Sidecar fields override provider fields where present.
     """
+    meta = normalize_correctness_metadata(meta)
     updates: dict[str, Any] = {}
     for field in [
         "subject",
@@ -178,13 +189,7 @@ def fallback_metadata(
 
 def _source_weight(source: str) -> float:
     """Deterministic source weight based on provenance."""
-    return {
-        "explicit_user_correction": 1.0,
-        "explicit_user_statement": 0.9,
-        "observed": 0.65,
-        "inferred": 0.35,
-        "unknown": 0.3,
-    }.get(source, 0.3)
+    return source_weight_for(source)
 
 
 def _coerce_metadata(metadata: Any) -> dict[str, Any]:
@@ -222,6 +227,38 @@ def _coerce_mapping(value: Any) -> dict[str, Any]:
             return {}
         return decoded if isinstance(decoded, dict) else {}
     return {}
+
+
+def _extra_metadata_fields(metadata: dict[str, Any]) -> dict[str, Any]:
+    known = {
+        "store",
+        "kind",
+        "subject",
+        "predicate",
+        "object",
+        "scope",
+        "status",
+        "confidence",
+        "importance",
+        "source",
+        "source_weight",
+        "created_at",
+        "updated_at",
+        "valid_from",
+        "valid_until",
+        "valid_at",
+        "expired_at",
+        "last_used_at",
+        "success_count",
+        "failure_count",
+        "superseded_by",
+        "evidence",
+    }
+    return {
+        key: value
+        for key, value in metadata.items()
+        if isinstance(key, str) and key not in known
+    }
 
 
 def _parse_ts(value: Any) -> datetime | None:

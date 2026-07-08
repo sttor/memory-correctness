@@ -27,8 +27,11 @@ def hard_gate(
     low_conf_penalty = cfg.get("low_confidence_penalty", 0.25)
     inferred_penalty = cfg.get("inferred_normal_risk_penalty", 0.15)
     missing_metadata_penalty = cfg.get("missing_metadata_penalty", 0.35)
+    low_quality_penalty = cfg.get("low_metadata_quality_penalty", 0.30)
+    medium_quality_penalty = cfg.get("medium_metadata_quality_penalty", 0.10)
     require_structured_metadata = cfg.get("require_structured_metadata", True)
     block_unstructured_high_risk = cfg.get("block_unstructured_high_risk", True)
+    block_low_quality_high_risk = cfg.get("block_low_quality_high_risk", True)
     block_silent_memories = cfg.get("block_silent_memories", True)
 
     # --- Hard blocks ---
@@ -68,6 +71,11 @@ def hard_gate(
     if mem_domain and task_domain and mem_domain != task_domain:
         return GateResult(action="block", reason="wrong_domain")
 
+    mem_session = memory.scope.get("session_id")
+    task_session = task.scope.get("session_id")
+    if mem_session and task_session and mem_session != task_session:
+        return GateResult(action="block", reason="wrong_session")
+
     # --- Protect critical memories ---
 
     if memory.kind == "critical" or memory.store == "critical":
@@ -94,6 +102,24 @@ def hard_gate(
             action="demote",
             reason="missing_correctness_metadata",
             penalty=missing_metadata_penalty,
+        )
+
+    quality = getattr(memory, "metadata_quality", None)
+    if quality in {"abstain", "low"}:
+        reason = f"metadata_quality_{quality}"
+        if task.risk == "high" and block_low_quality_high_risk:
+            return GateResult(action="block", reason=reason)
+        return GateResult(
+            action="demote",
+            reason=reason,
+            penalty=low_quality_penalty,
+        )
+
+    if quality == "medium" and task.risk == "high":
+        return GateResult(
+            action="demote",
+            reason="metadata_quality_medium",
+            penalty=medium_quality_penalty,
         )
 
     # --- Source-based gates ---

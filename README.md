@@ -97,6 +97,7 @@ If a backend returns raw text without `subject`, `predicate`, `object`,
 backfill.
 
 ```python
+import os
 from openai import OpenAI
 from memory_correctness import MemoryCorrectnessCompiler
 from memory_correctness.extraction import OpenAIExtractor
@@ -105,7 +106,7 @@ from memory_correctness.models import CompilerConfig
 openai_client = OpenAI(api_key="...")
 extractor = OpenAIExtractor(
     client=openai_client,
-    model="gpt-5.4-mini",  # use gpt-5.4-nano only after extraction evals pass
+    model=os.environ["MCT_EXTRACTOR_MODEL"],
 )
 
 compiler = MemoryCorrectnessCompiler(
@@ -124,6 +125,26 @@ compiler.add_memory(
 
 # Optional: hydrate old provider memories in batch.
 compiler.backfill(user_id="u1", limit=1000)
+```
+
+The extractor prompt asks the model for canonical metadata, but the prompt is
+not the correctness boundary. The default path still validates and normalizes
+the LLM output deterministically. If you need product-specific taxonomy repair
+such as mapping internal project phrases to canonical subjects, pass an
+explicit adapter:
+
+```python
+def repair_company_taxonomy(text, metadata, user_id):
+    # Return metadata after company-specific subject/scope normalization.
+    # Keep this narrow and test it with your own golden set.
+    return metadata
+
+compiler = MemoryCorrectnessCompiler(
+    store=store,
+    sidecar=sidecar,
+    extractor=extractor,
+    extraction_repair_adapter=repair_company_taxonomy,
+)
 ```
 
 For production, keep extraction off the hot read path when possible. If
@@ -211,6 +232,25 @@ both the provider metadata and the sidecar.
 | **Hard Gates** | Structured GateResult with `demote` action | Fuzzy membership functions |
 | **Evidence Scoring** | Evidence chain scoring with type weights × recency | Trust propagation |
 | **Freshness** | Hyperbolic time discount: 1/(1 + age/ref) | Temporal knowledge graphs |
+
+## Benchmarks
+
+Run the invariant suite:
+
+```bash
+python -m memory_correctness.evals.invariants --fail-on-regression
+```
+
+Run the correctness baseline comparison:
+
+```bash
+python -m memory_correctness.evals.baselines \
+  memory_correctness/evals/datasets/comprehensive.jsonl \
+  --summary-only
+```
+
+External LongMemEval, LoCoMo, and MemSyco-Bench import/conversion notes are in
+[`docs/benchmarking.md`](docs/benchmarking.md).
 
 ## API Reference
 

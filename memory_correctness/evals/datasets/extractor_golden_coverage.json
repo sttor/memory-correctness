@@ -1,0 +1,54 @@
+{
+  "families": {
+    "additive": 40,
+    "ambiguous_inferred": 40,
+    "correction": 60,
+    "critical_rule": 45,
+    "inferred": 30,
+    "observed": 30,
+    "preference": 60,
+    "project_fact": 60,
+    "scope": 60,
+    "session_scope": 40,
+    "status": 60,
+    "temporary": 45
+  },
+  "kinds": {
+    "correction": 120,
+    "critical": 45,
+    "fact": 80,
+    "preference": 240,
+    "temporary": 85
+  },
+  "sources": {
+    "explicit_user_correction": 120,
+    "explicit_user_statement": 350,
+    "inferred": 70,
+    "observed": 30
+  },
+  "tags": {
+    "additive": 40,
+    "ambiguous": 40,
+    "correction": 120,
+    "critical": 45,
+    "deleted": 20,
+    "domain_scope": 60,
+    "explicit": 120,
+    "fact": 60,
+    "inferred": 70,
+    "observed": 30,
+    "preference": 160,
+    "project_scope": 225,
+    "rule": 45,
+    "safety": 45,
+    "scope": 100,
+    "session_scope": 40,
+    "short": 60,
+    "silent": 20,
+    "status": 60,
+    "superseded": 20,
+    "temporal": 45,
+    "temporary": 85
+  },
+  "total_cases": 570
+}

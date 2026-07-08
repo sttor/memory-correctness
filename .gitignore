@@ -12,9 +12,12 @@ venv/
 
 # Datasets (large files — download via script)
 benchmarks/data/*.json
+benchmarks/data/*.jsonl
+benchmarks/data/*.tmp
 
 # Benchmark results (generated)
 benchmarks/results/*.json
+benchmarks/results/*.jsonl
 benchmarks/results/*.md
 
 # Package build artifacts

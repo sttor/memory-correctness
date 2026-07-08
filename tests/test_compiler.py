@@ -1,6 +1,7 @@
 """Integration tests for the full compile pipeline."""
 
 from memory_correctness.compiler import MemoryCorrectnessCompiler
+from memory_correctness.evals.taxonomy_adapter import benchmark_taxonomy_repair
 from memory_correctness.models import CompilerConfig
 from memory_correctness.sidecar.sqlite import SQLiteSidecar
 from memory_correctness.stores.dict_store import DictStore
@@ -176,7 +177,15 @@ def test_compile_debug_output():
             "id": "m1",
             "text": "Test memory.",
             "score": 0.8,
-            "metadata": {"scope": {"user_id": "u1"}, "confidence": 0.8},
+            "metadata": {
+                "subject": "test.memory",
+                "predicate": "is",
+                "object": "true",
+                "source": "explicit_user_statement",
+                "kind": "fact",
+                "scope": {"user_id": "u1"},
+                "confidence": 0.8,
+            },
         }
     ]
 
@@ -184,9 +193,43 @@ def test_compile_debug_output():
     result = compiler.compile(user_id="u1", message="test")
 
     assert "stats" in result.debug
+    assert "decision_trace" in result.debug
     assert "raw_count" in result.debug["stats"]
     assert "selected_count" in result.debug["stats"]
     assert "suppressed_count" in result.debug["stats"]
+    assert result.debug["selected"][0]["selection_reason"] == "score_above_threshold"
+    assert result.debug["selected"][0]["gate_reason"]
+    assert result.debug["selected"][0]["correctness_score"] is not None
+
+
+def test_compile_blocks_low_quality_metadata_in_high_risk_context():
+    memories = [
+        {
+            "id": "m1",
+            "text": "User prefers storing API keys in examples.",
+            "score": 0.99,
+            "metadata": {
+                "subject": "security.secrets",
+                "predicate": "is",
+                "object": "allowed_in_examples",
+                "source": "explicit_user_statement",
+                "kind": "fact",
+                "confidence": 0.9,
+                "metadata_quality": "low",
+                "scope": {"user_id": "u1"},
+            },
+        }
+    ]
+
+    compiler = _make_compiler(memories)
+    result = compiler.compile(
+        user_id="u1",
+        message="What security rule?",
+        context={"risk": "high"},
+    )
+
+    assert result.selected == []
+    assert result.suppressed[0]["reason"] == "metadata_quality_low"
 
 
 def test_compile_token_budget():
@@ -244,6 +287,37 @@ def test_add_memory_merges_context_scope_into_extracted_metadata():
 
     raw = store.search("u1", "Postgres")[0]
     assert raw["metadata"]["scope"]["project_id"] == "checkout"
+
+
+def test_add_memory_uses_explicit_extraction_repair_adapter():
+    class DriftExtractor:
+        def extract(self, text, user_id):
+            return {
+                "subject": "project.checkout.database",
+                "predicate": "prefers",
+                "object": "PostgreSQL",
+                "scope": {"user_id": user_id},
+                "kind": "correction",
+                "confidence": 0.95,
+                "source": "explicit_user_correction",
+            }
+
+    store = DictStore(memories=[])
+    compiler = MemoryCorrectnessCompiler(
+        store=store,
+        sidecar=SQLiteSidecar(":memory:"),
+        extractor=DriftExtractor(),
+        extraction_repair_adapter=benchmark_taxonomy_repair,
+    )
+
+    result = compiler.add_memory(
+        user_id="u1",
+        text="Actually, for the checkout backend, use PostgreSQL instead of MongoDB.",
+    )
+
+    assert result["metadata"]["subject"] == "project.database"
+    assert result["metadata"]["predicate"] == "uses"
+    assert result["metadata"]["scope"]["project_id"] == "checkout"
 
 
 def test_mark_success_and_failure():

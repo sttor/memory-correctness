@@ -96,6 +96,48 @@ def test_normalize_json_encoded_metadata_blob():
     assert mem.scope == {"user_id": "u1"}
 
 
+def test_normalize_metadata_contract_preserves_stored_scope_user():
+    raw = {
+        "id": "m1",
+        "text": "User u2 prefers Neovim.",
+        "metadata": {
+            "subject": "User Editor",
+            "predicate": "prefer",
+            "object": "Neovim",
+            "scope": {"user_id": "u2"},
+            "source": "explicit",
+            "kind": "pref",
+        },
+    }
+
+    mem = normalize_provider_memory(raw, "custom", "u1")
+
+    assert mem.scope == {"user_id": "u2"}
+    assert mem.subject == "user.editor"
+    assert mem.predicate == "prefers"
+    assert mem.source == "explicit_user_statement"
+    assert mem.kind == "preference"
+
+
+def test_normalize_provider_memory_preserves_extra_metadata_fields():
+    raw = {
+        "id": "m1",
+        "text": "User prefers Python.",
+        "metadata": {
+            "subject": "user.language",
+            "predicate": "prefers",
+            "object": "python",
+            "scope": {"user_id": "u1"},
+            "source": "explicit_user_statement",
+            "eval_id": "gold_1",
+        },
+    }
+
+    mem = normalize_provider_memory(raw, "custom", "u1")
+
+    assert mem.eval_id == "gold_1"
+
+
 def test_normalize_generated_id():
     """Missing ID should generate one."""
     raw = {"text": "test"}

@@ -178,6 +178,11 @@ class ScoringWeights(BaseModel):
     # --- Conflict detection ---
     semantic_conflict_threshold: float = 0.85
 
+    # --- Hybrid relevance calibration ---
+    relevance_provider_weight: float = 0.65
+    relevance_lexical_weight: float = 0.35
+    provider_score_lexical_floor: float = 0.25
+
     def halflife_for_kind(self, kind: str) -> float:
         """Return the staleness half-life in days for a memory kind."""
         return {
@@ -206,8 +211,11 @@ class CompilerConfig(BaseModel):
     low_confidence_penalty: float = 0.25
     inferred_normal_risk_penalty: float = 0.15
     missing_metadata_penalty: float = 0.35
+    low_metadata_quality_penalty: float = 0.30
+    medium_metadata_quality_penalty: float = 0.10
     require_structured_metadata: bool = True
     block_unstructured_high_risk: bool = True
+    block_low_quality_high_risk: bool = True
     block_silent_memories: bool = True
 
     # Scoring threshold – memories below this are suppressed

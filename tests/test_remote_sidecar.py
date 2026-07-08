@@ -12,6 +12,18 @@ def _store():
     return DictStore(memories=[])
 
 
+class CapturingRemoteSidecar(RemoteSidecar):
+    def __init__(self):
+        super().__init__(key="sk-test", base_url="https://api.test")
+        self.calls = []
+
+    def _request(self, method, path, body=None):
+        self.calls.append((method, path, body))
+        if path.startswith("/meta/user/"):
+            return {"items": []}
+        return {"id": "ok"}
+
+
 def test_default_sidecar_is_sqlite():
     """No key, no sidecar → SQLiteSidecar."""
     compiler = MemoryCorrectnessCompiler(
@@ -77,3 +89,49 @@ def test_remote_sidecar_requires_key():
         assert False, "Should have raised ValueError"
     except ValueError as e:
         assert "API key is required" in str(e)
+
+
+def test_remote_sidecar_encodes_lookup_query_params():
+    sidecar = CapturingRemoteSidecar()
+
+    sidecar.get("pg/vector", "mem id&1")
+
+    assert sidecar.calls == [
+        (
+            "GET",
+            "/meta?backend=pg%2Fvector&backend_memory_id=mem+id%261",
+            None,
+        )
+    ]
+
+
+def test_remote_sidecar_encodes_path_ids():
+    sidecar = CapturingRemoteSidecar()
+
+    sidecar.get_by_id("meta/id 1")
+    sidecar.update("meta/id 2", {"status": "silent"})
+
+    assert sidecar.calls == [
+        ("GET", "/meta/meta%2Fid%201", None),
+        ("PATCH", "/meta/meta%2Fid%202", {"status": "silent"}),
+    ]
+
+
+def test_remote_sidecar_encodes_list_user_path_and_query():
+    sidecar = CapturingRemoteSidecar()
+
+    result = sidecar.list_for_user(
+        "user/id 1",
+        backend="pg/vector",
+        status="active&safe",
+        limit=25,
+    )
+
+    assert result == []
+    assert sidecar.calls == [
+        (
+            "GET",
+            "/meta/user/user%2Fid%201?limit=25&backend=pg%2Fvector&status=active%26safe",
+            None,
+        )
+    ]

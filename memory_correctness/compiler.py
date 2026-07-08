@@ -33,6 +33,7 @@ from typing import Any
 from memory_correctness.conflicts import resolve_conflicts
 from memory_correctness.extraction import (
     LLMExtractor,
+    MetadataRepairAdapter,
     extract_correctness_metadata,
 )
 from memory_correctness.feedback import (
@@ -75,10 +76,12 @@ class MemoryCorrectnessCompiler:
         sidecar: SidecarStore | None = None,
         config: CompilerConfig | None = None,
         extractor: LLMExtractor | None = None,
+        extraction_repair_adapter: MetadataRepairAdapter | None = None,
     ) -> None:
         self.store = store
         self.config = config or CompilerConfig()
         self.extractor = extractor
+        self.extraction_repair_adapter = extraction_repair_adapter
 
         # Sidecar resolution order:
         # 1. Explicit sidecar parameter (user knows what they want)
@@ -142,13 +145,17 @@ class MemoryCorrectnessCompiler:
             "low_confidence_penalty": self.config.low_confidence_penalty,
             "inferred_normal_risk_penalty": self.config.inferred_normal_risk_penalty,
             "missing_metadata_penalty": self.config.missing_metadata_penalty,
+            "low_metadata_quality_penalty": self.config.low_metadata_quality_penalty,
+            "medium_metadata_quality_penalty": self.config.medium_metadata_quality_penalty,
             "require_structured_metadata": self.config.require_structured_metadata,
             "block_unstructured_high_risk": self.config.block_unstructured_high_risk,
+            "block_low_quality_high_risk": self.config.block_low_quality_high_risk,
             "block_silent_memories": self.config.block_silent_memories,
         }
 
         protected: list[Memory] = []
         candidates: list[tuple[Memory, float]] = []  # (memory, gate_penalty)
+        gate_reasons: dict[str, str] = {}
         suppressed: list[dict[str, Any]] = []
 
         for memory in memories:
@@ -156,10 +163,13 @@ class MemoryCorrectnessCompiler:
 
             if gate.action == "protect":
                 protected.append(memory)
+                gate_reasons[memory.id] = gate.reason
             elif gate.action == "pass":
                 candidates.append((memory, 0.0))
+                gate_reasons[memory.id] = gate.reason
             elif gate.action == "demote":
                 candidates.append((memory, gate.penalty))
+                gate_reasons[memory.id] = gate.reason
             else:
                 # blocked
                 suppressed.append({
@@ -192,6 +202,7 @@ class MemoryCorrectnessCompiler:
 
         # --- Stage 5: Correctness Scoring ---
         scored: list[tuple[Memory, float]] = []
+        scores_by_id: dict[str, float] = {}
 
         score_threshold = ctx.get("score_threshold", self.config.score_threshold)
 
@@ -206,6 +217,7 @@ class MemoryCorrectnessCompiler:
 
             if score >= score_threshold:
                 scored.append((memory, score))
+                scores_by_id[memory.id] = score
             else:
                 suppressed.append({
                     "memory_id": memory.id,
@@ -228,6 +240,14 @@ class MemoryCorrectnessCompiler:
 
         # --- Build result ---
         memory_context = render_context(selected)
+        selected_debug = [
+            self._selected_trace(
+                memory=m,
+                scores_by_id=scores_by_id,
+                gate_reasons=gate_reasons,
+            )
+            for m in selected
+        ]
 
         return CompileResult(
             memory_context=memory_context,
@@ -235,17 +255,12 @@ class MemoryCorrectnessCompiler:
             selected=selected,
             suppressed=suppressed,
             debug={
-                "selected": [
-                    {
-                        "memory_id": m.id,
-                        "text": m.text[:100],
-                        "kind": m.kind,
-                        "source": m.source,
-                        "confidence": m.confidence,
-                    }
-                    for m in selected
-                ],
+                "selected": selected_debug,
                 "suppressed": suppressed,
+                "decision_trace": {
+                    "selected": selected_debug,
+                    "suppressed": suppressed,
+                },
                 "stats": {
                     "raw_count": len(raw_memories),
                     "after_gates": len(candidates),
@@ -280,7 +295,10 @@ class MemoryCorrectnessCompiler:
         # Extract metadata if not provided
         if not meta.get("subject") and self.extractor:
             extracted = extract_correctness_metadata(
-                text, user_id, self.extractor
+                text,
+                user_id,
+                self.extractor,
+                repair_adapter=self.extraction_repair_adapter,
             )
             meta = {**extracted, **meta}  # caller overrides take precedence
 
@@ -331,6 +349,7 @@ class MemoryCorrectnessCompiler:
             sidecar=self.sidecar,
             backend=self.store,
             extractor=self.extractor,
+            repair_adapter=self.extraction_repair_adapter,
         )
 
     # -----------------------------------------------------------------
@@ -451,7 +470,10 @@ class MemoryCorrectnessCompiler:
         # Try lazy extraction if enabled
         if self.config.enable_lazy_extraction and self.extractor:
             extracted = extract_correctness_metadata(
-                memory.text, user_id, self.extractor
+                memory.text,
+                user_id,
+                self.extractor,
+                repair_adapter=self.extraction_repair_adapter,
             )
         else:
             extracted = fallback_metadata(memory, user_id)
@@ -499,6 +521,7 @@ class MemoryCorrectnessCompiler:
             "importance": memory.importance,
             "source": memory.source,
             "source_weight": memory.source_weight,
+            "metadata_quality": getattr(memory, "metadata_quality", None),
             "valid_from": memory.valid_from.isoformat() if memory.valid_from else None,
             "valid_until": memory.valid_until.isoformat() if memory.valid_until else None,
             "success_count": memory.success_count,
@@ -530,3 +553,30 @@ class MemoryCorrectnessCompiler:
 
         scope["user_id"] = user_id
         return scope
+
+    def _selected_trace(
+        self,
+        *,
+        memory: Memory,
+        scores_by_id: dict[str, float],
+        gate_reasons: dict[str, str],
+    ) -> dict[str, Any]:
+        score = scores_by_id.get(memory.id)
+        protected = score is None and (
+            memory.kind == "critical" or memory.store == "critical"
+        )
+        return {
+            "memory_id": memory.id,
+            "text": memory.text[:100],
+            "kind": memory.kind,
+            "source": memory.source,
+            "confidence": memory.confidence,
+            "metadata_quality": getattr(memory, "metadata_quality", None),
+            "correctness_score": round(score, 4) if score is not None else None,
+            "gate_reason": gate_reasons.get(memory.id),
+            "selection_reason": (
+                "protected_critical_memory"
+                if protected
+                else "score_above_threshold"
+            ),
+        }

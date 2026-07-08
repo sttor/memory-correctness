@@ -24,7 +24,7 @@ import json
 import os
 from typing import Any
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 from memory_correctness.sidecar.base import SidecarStore
@@ -123,15 +123,19 @@ class RemoteSidecar(SidecarStore):
         self, backend: str, backend_memory_id: str
     ) -> dict[str, Any] | None:
         """GET /v1/memory-correctness/meta?backend=...&backend_memory_id=..."""
+        query = urlencode({
+            "backend": backend,
+            "backend_memory_id": backend_memory_id,
+        })
         result = self._request(
             "GET",
-            f"/meta?backend={quote(backend)}&backend_memory_id={quote(backend_memory_id)}",
+            f"/meta?{query}",
         )
         return result if result else None
 
     def get_by_id(self, meta_id: str) -> dict[str, Any] | None:
         """GET /v1/memory-correctness/meta/{meta_id}"""
-        return self._request("GET", f"/meta/{meta_id}")
+        return self._request("GET", f"/meta/{quote(meta_id, safe='')}")
 
     def insert(self, metadata: dict[str, Any]) -> str:
         """POST /v1/memory-correctness/meta"""
@@ -142,7 +146,7 @@ class RemoteSidecar(SidecarStore):
 
     def update(self, meta_id: str, patch: dict[str, Any]) -> None:
         """PATCH /v1/memory-correctness/meta/{meta_id}"""
-        self._request("PATCH", f"/meta/{meta_id}", body=patch)
+        self._request("PATCH", f"/meta/{quote(meta_id, safe='')}", body=patch)
 
     def find_conflicts(
         self,
@@ -179,14 +183,17 @@ class RemoteSidecar(SidecarStore):
         limit: int = 100,
     ) -> list[dict[str, Any]]:
         """GET /v1/memory-correctness/meta/user/{user_id}"""
-        params = [f"limit={limit}"]
+        params: dict[str, Any] = {"limit": limit}
         if backend:
-            params.append(f"backend={backend}")
+            params["backend"] = backend
         if status:
-            params.append(f"status={status}")
+            params["status"] = status
 
-        query = "&".join(params)
-        result = self._request("GET", f"/meta/user/{user_id}?{query}")
+        query = urlencode(params)
+        result = self._request(
+            "GET",
+            f"/meta/user/{quote(user_id, safe='')}?{query}",
+        )
 
         if result and isinstance(result, dict):
             return result.get("items", [])

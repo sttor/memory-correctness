@@ -7,7 +7,7 @@ name = "memory-correctness"
 version = "0.1.0"
 description = "Post-retrieval correctness layer for AI agent memory"
 readme = "README.md"
-license = {text = "MIT"}
+license = "MIT"
 requires-python = ">=3.10"
 authors = [
     {name = "memory-correctness contributors"}
@@ -16,7 +16,6 @@ keywords = ["ai", "memory", "agents", "llm", "correctness", "rag"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: Developers",
-    "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
@@ -56,6 +55,9 @@ Issues = "https://github.com/memory-correctness/memory-correctness/issues"
 
 [tool.setuptools.packages.find]
 include = ["memory_correctness*"]
+
+[tool.setuptools.package-data]
+"memory_correctness.evals.datasets" = ["*.jsonl", "*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
