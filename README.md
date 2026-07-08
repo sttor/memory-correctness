@@ -73,7 +73,7 @@ print(result.memory_context)   # Only the correct memory
 print(result.debug)            # Full transparency
 ```
 
-**Result:** `mem_old` is suppressed (conflict lost). Only `mem_new` enters the LLM context.
+**Result:** `old` is suppressed (conflict lost). Only `new` enters the LLM context.
 
 ## With Mem0
 
