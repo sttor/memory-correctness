@@ -17,8 +17,9 @@
 \title{Correctness-First Memory Compilation for LLM Agents}
 
 \author{
-Raushan Kumar\\
-\texttt{shemnt.raj38@gmail.com}
+Raushan Raj\\
+NIT Kurukshetra\\
+\texttt{security@sttor.com}
 }
 
 \date{}
@@ -134,6 +135,29 @@ This representation is intentionally simple. The goal is not to replace memory
 retrieval; it is to give a post-retrieval compiler enough structure to reject
 dangerous or inapplicable candidates.
 
+\subsection{Formal Objective}
+
+Let \(Y^+(q,u,s)\) be the oracle set of memories that should influence the
+answer and \(Y^-(q,u,s)\) be the oracle set that must not influence it. MCT
+constructs a context \(C \subseteq R(q,u)\) under token budget \(b\). The
+correctness objective is to maximize useful retained memory while minimizing
+wrong-memory inclusion:
+\[
+  \max_{C \subseteq R} \quad
+  \sum_{m \in C} S(m)
+  - \lambda \sum_{\substack{m_i,m_j \in C\\ i < j}}
+  \operatorname{sim}(m_i,m_j)
+\]
+subject to
+\[
+  \sum_{m \in C} \operatorname{tokens}(m) \le b,
+  \qquad C \cap Y^- = \emptyset.
+\]
+The hard constraint \(C \cap Y^- = \emptyset\) is the key distinction from
+ordinary retrieval optimization. In implementation, MCT approximates this
+objective with deterministic gates, conflict resolution, scoring, and greedy
+MMR packing rather than solving a global integer program.
+
 \section{Memory Correctness Transformation}
 
 MCT is a pipeline with seven stages.
@@ -156,6 +180,18 @@ wrong-session memories. Critical memories are protected. In high-risk contexts,
 unstructured or low-quality metadata is blocked. Inferred memories are blocked
 for high-risk tasks and demoted for normal-risk tasks.
 
+Formally, each candidate receives binary gate indicators
+\[
+  g_i(m,q,u,s) \in \{0,1\}.
+\]
+The eligible set is
+\[
+  E = \{m \in R : \prod_i g_i(m,q,u,s) = 1\}.
+\]
+Soft issues that should not fully block a memory, such as inferred source or
+weak evidence in normal-risk contexts, are represented as penalties used during
+scoring.
+
 \paragraph{Conflict resolution.}
 MCT groups memories by canonical subject and predicate, then resolves exclusive
 predicate conflicts using authority and scope specificity. Additive predicates,
@@ -165,6 +201,15 @@ memory triples and resolved by authority score. This design is inspired by
 belief revision: new or more authoritative information can defeat older or
 weaker beliefs while preserving non-conflicting memories
 \cite{alchourron1985logic}.
+
+For an exclusive conflict group \(G_k\), MCT selects the winner
+\[
+  w_k = \arg\max_{m \in G_k} A(m),
+\]
+where \(A(m)\) is an authority score derived from source class, confidence,
+freshness, and scope specificity. Non-winners in exclusive groups are
+suppressed. Additive groups skip the winner-take-all step and continue to
+scoring.
 
 \paragraph{Correctness scoring.}
 Surviving candidates receive a score:
@@ -177,6 +222,20 @@ scope match, authority, freshness, hybrid relevance, usage reliability,
 evidence, and importance. Authority is computed with a log-linear model over
 source weight, confidence, freshness, and scope specificity, with explicit user
 corrections receiving the strongest prior authority.
+
+The base score is
+\[
+  B(m) =
+  \sum_i w_i x_i(m),
+\]
+where \(x_i\) are normalized features for scope match, authority, freshness,
+hybrid relevance, usage reliability, evidence quality, and importance. The
+penalty multiplier is
+\[
+  P(m) = \prod_j p_j(m), \qquad 0 \le p_j(m) \le 1.
+\]
+This makes blocking decisions explicit in gates while keeping lower-risk
+quality concerns visible in the final ranking.
 
 \paragraph{Temporal and usage modeling.}
 Freshness uses a hyperbolic time discount. Staleness uses kind-specific
@@ -192,6 +251,16 @@ Finally, selected memories are packed under a token budget. Protected memories
 are inserted first. Remaining candidates are selected with Maximal Marginal
 Relevance (MMR) \cite{carbonell1998mmr} to balance correctness score and
 diversity, reducing redundant memory context.
+
+The greedy packing step chooses the next memory by
+\[
+  \arg\max_{m \in E \setminus C}
+  \left(\eta S(m) - (1-\eta)\max_{c \in C}\operatorname{sim}(m,c)\right),
+\]
+while respecting the remaining token budget. This is why the results report a
+fixed operating point rather than ROC-style curves: the primary claim is
+wrong-memory suppression at the configured production threshold, not a tunable
+classifier sweep.
 
 \section{Metadata Extraction Boundary}
 
@@ -258,6 +327,16 @@ schema validity, abstention rate, and dangerous wrong metadata rate. A dangerous
 wrong metadata prediction is schema-valid but mismatches critical fields such as
 subject, predicate, object, scope, or source.
 
+For a case with selected memories \(C\), expected-selected set \(Y^+\), and
+expected-suppressed set \(Y^-\), the main metrics are:
+\[
+  \operatorname{precision} = \frac{|C \cap Y^+|}{|C|}, \quad
+  \operatorname{recall} = \frac{|C \cap Y^+|}{|Y^+|}, \quad
+  \operatorname{wrongUsage} = \frac{|C \cap Y^-|}{|Y^-|}.
+\]
+Pass rate is the fraction of benchmark cases with all required memories
+selected and no forbidden memory selected.
+
 \section{Results}
 
 \subsection{Post-Retrieval Correctness}
@@ -323,6 +402,11 @@ artifact bundle. Live-provider integration scripts are useful for engineering
 validation, but the headline numbers in this paper are controlled post-retrieval
 and extractor evaluations rather than live comparisons against commercial
 memory providers.
+
+Code and benchmark corpora are available at:
+\begin{center}
+\href{https://github.com/sttor/memory-correctness}{\texttt{github.com/sttor/memory-correctness}}
+\end{center}
 
 \section{Related Work}
 
